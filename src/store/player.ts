@@ -419,6 +419,7 @@ export async function initBackend() {
   const syncCache = () => { const mb = Number(getSetting("maxSongCache")); engine.cacheConfigure(mb < 0 ? 1_000_000 : mb, !!getSetting("songCache")); };
   const syncAudio = () => {
     engine.setNormalization(!!getSetting("normalization"), Number(getSetting("loudnessLevel")));
+    engine.setSkipSilence(getSetting("skipSilence") ? (getSetting("skipSilenceInstant") ? 2 : 1) : 0);
     engine.setCrossfade(getSetting("crossfade") ? Number(getSetting("crossfadeDuration")) : 0);
     if (getSetting("eqOn")) {
       const gains = [
@@ -435,7 +436,7 @@ export async function initBackend() {
   const s0 = P.getState(); engine.setVolume(s0.muted ? 0 : s0.volume); engine.setSpeed(s0.speed);
   P.subscribe((s, prev) => { if (s.queue !== prev.queue || s.index !== prev.index || s.repeat !== prev.repeat) { syncPrecache(); syncNext(); } });
   const watched = ["songCache", "maxSongCache", "preload", "providerOrder", "providerOff",
-    "normalization", "loudnessLevel", "crossfade", "crossfadeDuration", "crossfadeGapless", "autoplay",
+    "normalization", "loudnessLevel", "skipSilence", "skipSilenceInstant", "crossfade", "crossfadeDuration", "crossfadeGapless", "autoplay",
     "eqOn", "eqPreamp", "eq31", "eq62", "eq125", "eq250", "eq500", "eq1k", "eq2k", "eq4k", "eq8k", "eq16k"];
   const read = () => JSON.stringify(watched.map((k) => getSetting(k)));
   let last = read();

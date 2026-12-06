@@ -147,6 +147,8 @@ struct Shared {
     norm_target: AtomicU32,
     // transição entre faixas
     xf_secs: AtomicU32,
+    /// Pular silêncio: 0 desligado, 1 mantém até 0,25 s de silêncio, 2 (instantâneo) mantém só 0,05 s.
+    skip_mode: AtomicU32,
     /// Há uma próxima faixa carregada no outro slot (a emenda sem pausa é permitida).
     next_armed: AtomicBool,
     xf_active: AtomicBool,
@@ -337,6 +339,7 @@ impl Engine {
             norm_on: AtomicBool::new(false),
             norm_target: AtomicU32::new((-14f32).to_bits()),
             xf_secs: AtomicU32::new(0f32.to_bits()),
+            skip_mode: AtomicU32::new(0),
             next_armed: AtomicBool::new(false),
             xf_active: AtomicBool::new(false),
             xf_total: AtomicU64::new(0),
@@ -380,6 +383,7 @@ impl Engine {
         self.shared.norm_on.store(on, Ordering::Relaxed);
     }
     /// Duração do crossfade em segundos (0 = só emenda sem pausa).
+    pub fn set_skip_silence(&self, mode: u32) { self.shared.skip_mode.store(mode.min(2), Ordering::Relaxed); }
     pub fn set_crossfade(&self, secs: f32) { self.shared.xf_secs.store(secs.clamp(0.0, 12.0).to_bits(), Ordering::Relaxed); }
     pub fn position(&self) -> f64 { position_of(&self.shared, self.shared.played_frames.load(Ordering::Relaxed)) }
 }
@@ -403,6 +407,7 @@ where
     let (mut gain, mut fade) = (f32_load(&sh.volume), 0.0f32);
     let mut ng = [1.0f32; 2]; // ganho de normalização suavizado de cada slot
     let mut eq = Eq::new();
+    let mut quiet = 0u64; // quadros mudos seguidos (para pular silêncio)
     device
         .build_output_stream(
             config,
@@ -430,6 +435,8 @@ where
                         let (mut wa, mut wb) = (want(ia), want(ib));
                         let (mut xf_done, xf_total) = (sh.xf_done.load(Ordering::Relaxed), sh.xf_total.load(Ordering::Relaxed));
                         let (mut consumed, mut played_base, mut swapped, mut armed_l) = (0u64, 0u64, false, armed);
+                        let skip_mode = sh.skip_mode.load(Ordering::Relaxed);
+                        let keep = (fs * if skip_mode == 2 { SKIP_KEEP_INSTANT } else { SKIP_KEEP }) as u64;
                         for i in 0..frames {
                             gain += (target_gain - gain) * 0.004;
                             fade = if playing { (fade + 1.0 / 480.0).min(1.0) } else { (fade - 1.0 / 480.0).max(0.0) };
@@ -447,6 +454,11 @@ where
                             let (mut l, mut r) = (0.0f32, 0.0f32);
                             if let Some(g) = a.as_mut() {
                                 if g.data.len() >= 2 { l = g.data.pop_front().unwrap_or(0.0) * ng[ia]; r = g.data.pop_front().unwrap_or(0.0) * ng[ia]; consumed += 1; }
+                                // pular silêncio: depois de `keep` quadros mudos seguidos, descarta o resto do trecho mudo (conta como tocado, a posição acompanha)
+                                if skip_mode > 0 && !xf_now {
+                                    if l.abs() < SILENCE_AMP && r.abs() < SILENCE_AMP { quiet += 1; } else { quiet = 0; }
+                                    if quiet > keep { consumed += drop_silent_frames(&mut g.data); }
+                                }
                             }
                             if xf_now {
                                 let (mut nl, mut nr) = (0.0f32, 0.0f32);
@@ -502,6 +514,22 @@ where
             None,
         )
         .map_err(|e| format!("não foi possível abrir o dispositivo de áudio: {e}"))
+}
+
+/// Amplitude abaixo da qual um quadro conta como silêncio (−50 dBFS).
+const SILENCE_AMP: f32 = 0.003_16;
+/// Silêncio que se mantém antes de pular o resto do trecho mudo (s).
+const SKIP_KEEP: f32 = 0.25;
+const SKIP_KEEP_INSTANT: f32 = 0.05;
+
+/// Descarta do começo do buffer (estéreo intercalado) os quadros seguidos abaixo de `SILENCE_AMP`; devolve quantos quadros saíram.
+/// Para no primeiro quadro com som, que fica no buffer.
+fn drop_silent_frames(data: &mut std::collections::VecDeque<f32>) -> u64 {
+    let mut n = 0u64;
+    while data.len() >= 2 {
+        if data[0].abs() < SILENCE_AMP && data[1].abs() < SILENCE_AMP { data.pop_front(); data.pop_front(); n += 1; } else { break; }
+    }
+    n
 }
 
 /// Limitador suave: abaixo de 0,9 não mexe; acima, curva as amplitudes até 1,0 em vez de cortar (evita estalo com ganho positivo).
@@ -975,6 +1003,18 @@ mod tests {
         let mut m = Meter::new(48_000.0);
         m.push(&vec![0.0f32; 48_000 * 2 * 4]);
         assert!(m.lufs().is_none());
+    }
+
+    #[test]
+    fn pular_silencio_descarta_so_o_trecho_mudo() {
+        let mut d: std::collections::VecDeque<f32> = std::collections::VecDeque::new();
+        for _ in 0..1000 { d.push_back(0.0); d.push_back(0.001); }   // 1000 quadros mudos
+        for _ in 0..10 { d.push_back(0.4); d.push_back(-0.4); }       // música volta
+        assert_eq!(drop_silent_frames(&mut d), 1000);
+        assert_eq!(d.len(), 20, "o som que vem depois fica intacto");
+        assert_eq!(drop_silent_frames(&mut d), 0, "não descarta nada quando já há som");
+        let mut so_um_canal: std::collections::VecDeque<f32> = [0.0, 0.5].into_iter().collect();
+        assert_eq!(drop_silent_frames(&mut so_um_canal), 0, "um canal com som basta para não ser silêncio");
     }
 
     #[test]

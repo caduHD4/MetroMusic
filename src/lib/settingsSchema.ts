@@ -135,8 +135,8 @@ export const PAGES: Page[] = [
       sel("audioQuality", "Qualidade do áudio", "max", [["auto", "Automática"], ["low", "Baixa"], ["high", "Alta"], ["max", "Máxima possível"]]),
       tg("normalization", "Normalização de volume", true),
       sel("loudnessLevel", "Nível de loudness", "-14", [["-7", "Agressivo (−7 dB)"], ["-11", "Alto (−11 dB)"], ["-14", "Equilibrado (−14 dB)"], ["-19", "Suave (−19 dB)"]], undefined, "normalization"),
-      tg("skipSilence", "Pular silêncio", false, "Avança rápido por trechos silenciosos"),
-      tg("skipSilenceInstant", "Pular silêncio instantaneamente", false, "Salta em vez de acelerar", "skipSilence"),
+      tg("skipSilence", "Pular silêncio", false, "Corta os trechos silenciosos (no meio e no fim da música)"),
+      tg("skipSilenceInstant", "Pular silêncio instantaneamente", false, "Mantém só uma fração de segundo de silêncio", "skipSilence"),
       link("Equalizador", "equalizer", "Perfis paramétricos e assistente AutoEQ"),
     ] },
     { title: "Transições", items: [
@@ -410,7 +410,7 @@ export const NOT_IMPLEMENTED = [
   // aparência / experimentos
   "artistMotion",
   // player
-  "skipSilence", "skipSilenceInstant", "automix", "automixStyle", "automixBars",
+  "automix", "automixStyle", "automixBars",
   // armazenamento
   "downloadQuality",
   // integrações
