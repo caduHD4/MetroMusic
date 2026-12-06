@@ -296,7 +296,8 @@ mod tests {
         std::fs::write(&f, wav(2)).unwrap();
         tag_wav(&f, "A", "B", "C", None, true);
         std::fs::write(d.join("cover.png"), b"x").unwrap();
-        assert!(read_track(&f, &d.join("c"), true).unwrap().cover.unwrap().contains("/c/"));
+        let embutida = read_track(&f, &d.join("c"), true).unwrap().cover.unwrap();
+        assert_eq!(std::path::Path::new(&embutida).parent().and_then(|p| p.file_name()).unwrap(), "c"); // vale com / e com \
         assert!(read_track(&f, &d.join("c"), false).unwrap().cover.unwrap().ends_with(".png"));
     }
 
