@@ -243,6 +243,9 @@ export function QueuePanel() {
   const queue = usePlayer((s) => s.queue), index = usePlayer((s) => s.index), title = usePlayer((s) => s.queueTitle), radioOf = usePlayer((s) => s.radioOf);
   const similar = useSetting<boolean>("similarContent");
   const upcoming = queue.slice(index + 1);
+  // a mesma faixa pode aparecer mais de uma vez na fila (rádio do YouTube): a chave leva o número da ocorrência
+  const seen = new Map<string, number>();
+  const upKeys = upcoming.map((id) => { const n = (seen.get(id) ?? 0) + 1; seen.set(id, n); return `${id}#${n}`; });
   const total = getTracks(upcoming).reduce((s, t) => s + t.duration, 0);
   const [showPast, setShowPast] = useState(false);
   return (
@@ -261,9 +264,9 @@ export function QueuePanel() {
       {upcoming.length === 0 ? (
         <div className="px-2 py-6 text-t3 text-[0.88rem]">{similar ? "A fila acabou. Músicas parecidas entram sozinhas quando esta terminar." : "A fila acabou."}</div>
       ) : (
-        <Reorder.Group axis="y" values={upcoming} onReorder={(ids) => usePlayer.getState().reorder([...queue.slice(0, index + 1), ...ids])}>
+        <Reorder.Group axis="y" values={upKeys} onReorder={(ks: string[]) => usePlayer.getState().reorder([...queue.slice(0, index + 1), ...ks.map((k) => k.slice(0, k.lastIndexOf("#")))])}>
           {upcoming.map((id, i) => (
-            <Reorder.Item key={id} value={id} whileDrag={{ scale: 1.02, boxShadow: "0 10px 30px #0008", zIndex: 5 }} className="rounded-lg bg-transparent relative">
+            <Reorder.Item key={upKeys[i]} value={upKeys[i]} whileDrag={{ scale: 1.02, boxShadow: "0 10px 30px #0008", zIndex: 5 }} className="rounded-lg bg-transparent relative">
               <QueueRow id={id} index={index + 1 + i} />
             </Reorder.Item>
           ))}
