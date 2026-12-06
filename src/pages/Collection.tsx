@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowDownToLine, ArrowDownUp, BookmarkCheck, BookmarkPlus, Check, CloudUpload, Ellipsis, Heart, ListMusic, Pencil, Play, Plus, Radio, Search, Shuffle, X, Pause, Lock } from "lucide-react";
+import { backend } from "../lib/engine";
 import { albumOf, albums, artistAlbums, artistOf, getAlbum, getArtist, getPodcast, getTrack, getTracks, sample, songs, type Track } from "../lib/catalog";
 import { albumMenu, playlistMenu } from "../lib/menus";
 import { cx, fmtLong, norm } from "../lib/util";
@@ -59,7 +60,7 @@ export function PlaylistPage({ id }: { id: string }) {
   const openMenuAt = useUI((s) => s.openMenuAt);
   const [sort, setSort] = useState("custom"); const [desc, setDesc] = useState(false);
   const [q, setQ] = useState(""); const [searching, setSearching] = useState(false);
-  const suggestions = useMemo(() => (p ? sample(songs.filter((s) => !p.trackIds.includes(s.id)), 6, p.seed + p.trackIds.length).map((t) => t.id) : []), [p?.seed, p?.trackIds.length]);
+  const suggestions = useMemo(() => (p && !backend ? sample(songs.filter((s) => !p.trackIds.includes(s.id)), 6, p.seed + p.trackIds.length).map((t) => t.id) : []), [p?.seed, p?.trackIds.length]);
   if (!p) return <Empty icon={<ListMusic />} title="Playlist não encontrada" text="Ela pode ter sido apagada."><Btn onClick={() => nav("library/playlists")}>Ir para a biblioteca</Btn></Empty>;
   const own = lib.playlists.some((x) => x.id === id), saved = lib.savedPlaylists.includes(id);
   let tracks = getTracks(p.trackIds);
@@ -100,7 +101,7 @@ export function PlaylistPage({ id }: { id: string }) {
           : <TrackList ids={ids} title={p.title} ctx={{ playlistId: own ? id : undefined, cache: id === "cached" }} onReorder={own && sort === "custom" && !q && !desc ? (next) => useLib.getState().updatePlaylist(id, { trackIds: next }) : undefined} />}
         {own && sort === "custom" && !q && p.trackIds.length > 1 && <div className="text-t3 text-[0.8rem] px-3 mt-3">Arraste as faixas para reordenar.</div>}
       </div>
-      {own && (
+      {own && suggestions.length > 0 && (
         <div className="px-8 mt-10">
           <SectionTitle sub="Com base no que já está na playlist" action={<Btn size="sm" variant="ghost" icon={<Plus />} onClick={() => { useLib.getState().addToPlaylist(id, suggestions); toast("Sugestões adicionadas"); }}>Adicionar todas</Btn>}>Sugestões</SectionTitle>
           <div className="grid gap-x-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(21rem, 1fr))" }}>
