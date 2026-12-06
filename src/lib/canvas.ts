@@ -23,7 +23,9 @@ async function fetchCanvas(t: Track): Promise<string | null> {
 /** Endereço do vídeo do Canvas da faixa, ou `null` (sem Canvas, opção desligada, fora do app nativo ou Spotify desconectado). */
 export function useCanvas(t?: Track | null): string | null {
   const low = useLowPerf();
-  const on = useSetting<boolean>("spotifyCanvas") !== false && useSetting<boolean>("animatedCovers") !== false && !low;
+  // os dois hooks são chamados sempre (um `&&` pularia o segundo e quebraria a ordem dos hooks ao mudar a opção)
+  const canvasOn = useSetting<boolean>("spotifyCanvas"), animatedOn = useSetting<boolean>("animatedCovers");
+  const on = canvasOn !== false && animatedOn !== false && !low;
   const [url, setUrl] = useState<string | null>(() => (t && cache.get(t.id)) || null);
   useEffect(() => {
     if (!on || !isTauri || !t) { setUrl(null); return; }
