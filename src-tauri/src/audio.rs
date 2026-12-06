@@ -683,7 +683,7 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                 sh.playing.store(autoplay, Ordering::Relaxed);
                 let hint = meta.duration_hint;
                 sh.am_in_speed.store(1f32.to_bits(), Ordering::Relaxed); sh.am_corr.store(0f64.to_bits(), Ordering::Relaxed); ramp = None; plan_cache = None;
-                if sh.am_style.load(Ordering::Relaxed) > 0 { analyze_in_background(open.clone(), ext.clone(), meta.key.clone()); }
+                if sh.am_style.load(Ordering::Relaxed) > 0 { analyze_in_background(open.clone(), ext.clone(), meta.key.clone(), cancel.clone()); }
                 let dec_tx = spawn_decoder(open, ext, start, 0, false, meta.loudness.is_none(), cancel.clone(), meta.token, hint, loaded_tx.clone());
                 emit("audio:state", json!({ "token": meta.token, "state": "buffering" }));
                 buffering = true;
@@ -696,7 +696,7 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                 let slot = 1 - sh.cur.load(Ordering::Relaxed);
                 sh.slots[slot].reset(meta.loudness);
                 let hint = meta.duration_hint;
-                if sh.am_style.load(Ordering::Relaxed) > 0 { analyze_in_background(open.clone(), ext.clone(), meta.key.clone()); }
+                if sh.am_style.load(Ordering::Relaxed) > 0 { analyze_in_background(open.clone(), ext.clone(), meta.key.clone(), cancel.clone()); }
                 let dec_tx = spawn_decoder(open, ext, 0.0, slot, true, meta.loudness.is_none(), cancel.clone(), meta.token, hint, loaded_tx.clone());
                 sh.next_armed.store(true, Ordering::Relaxed);
                 pending = Some(Pending { cancel, dec_tx, meta, duration: hint, slot, gapless_pair });
@@ -905,15 +905,27 @@ fn seek_source(src: &mut Source, target: f64, cancel: &AtomicBool) -> Result<(Op
 
 #[allow(clippy::too_many_arguments)]
 /// Decodifica a faixa inteira em segundo plano só para medir BPM, tom e estrutura (o resultado vai para `automix`).
-fn analyze_in_background(open: Opener, ext: String, key: String) {
+/// Faixas mais longas que isso (15 min) não são analisadas.
+const ANALYZE_MAX_SECS: f64 = 900.0;
+
+fn analyze_in_background(open: Opener, ext: String, key: String, cancel: Arc<AtomicBool>) {
     if !automix::claim(&key) { return; }
     std::thread::Builder::new().name("automix-analyzer".into()).spawn(move || {
+        // uma análise por vez: não disputa a CPU com o áudio que está tocando
+        static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock();
         let result = (|| -> Result<Option<automix::Analysis>, String> {
+            if cancel.load(Ordering::Relaxed) { return Ok(None); }
             let mut src = open_source(&open, &ext)?;
+            // mixes e podcasts longos não valem a análise (e levariam minutos de CPU)
+            if src.duration.map_or(false, |d| d > ANALYZE_MAX_SECS) { return Ok(None); }
+            let mut frames_done = 0u64;
             let mut an = automix::Analyzer::new(src.src_rate);
             let mut sbuf: Option<SampleBuffer<f32>> = None;
             let mut mono: Vec<f32> = Vec::new();
             loop {
+                if cancel.load(Ordering::Relaxed) { return Ok(None); }
+                if frames_done as f64 > src.src_rate as f64 * ANALYZE_MAX_SECS { return Ok(None); }
                 let packet = match src.format.next_packet() {
                     Ok(p) => p,
                     Err(SymErr::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
@@ -929,6 +941,7 @@ fn analyze_in_background(open: Opener, ext: String, key: String) {
                 let ch = spec.channels.count().max(1);
                 mono.clear();
                 mono.extend(sb.samples().chunks_exact(ch).map(|f| f.iter().sum::<f32>() / ch as f32));
+                frames_done += mono.len() as u64;
                 an.push(&mono);
             }
             Ok(an.finish())
