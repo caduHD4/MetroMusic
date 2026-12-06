@@ -109,7 +109,7 @@ pub fn resolve_folder(app: &tauri::AppHandle, chosen: &str) -> Res<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn download_track(app: tauri::AppHandle, player: tauri::State<'_, crate::playback::Player>, track: TrackInfo, folder: String, write_tags: bool, embed_lyrics: bool, order: Vec<String>) -> Res<Done> {
+pub async fn download_track(app: tauri::AppHandle, player: tauri::State<'_, std::sync::Arc<crate::playback::Player>>, track: TrackInfo, folder: String, write_tags: bool, embed_lyrics: bool, order: Vec<String>) -> Res<Done> {
     let dir = resolve_folder(&app, &folder)?;
     let stream = crate::providers::resolve(&track, &order).await?;
     let (t, o) = (track.clone(), order.clone());
