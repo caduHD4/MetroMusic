@@ -301,7 +301,9 @@ export function registerTrack(info: ExtInfo, persist = true): Track {
   };
   if (prev) Object.assign(prev, t); else T.set(id, t);
   const track = T.get(id)!;
-  if (!extOrder.includes(id)) { extOrder.push(id); if (extOrder.length > EXT_MAX) extOrder.shift(); }
+  // LRU: a faixa usada agora vai para o fim; o que sai por excesso é o que ficou mais tempo sem uso
+  const at = extOrder.indexOf(id); if (at >= 0) extOrder.splice(at, 1);
+  extOrder.push(id); if (extOrder.length > EXT_MAX) extOrder.shift(); // só o que é salvo em disco é limitado
   if (persist) saveExt();
   return track;
 }

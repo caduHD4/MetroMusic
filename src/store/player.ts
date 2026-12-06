@@ -80,10 +80,22 @@ export const usePlayer = create<Player>()(
           engine.play(playableExt(id!)!, start, !paused)
             .then((token) => { if (token && token > get().engineToken) set({ engineToken: token }); })
             .catch((e) => get().setError(String(e)));
+        } else if (backend) {
+          // no app nativo só toca faixa real: sem ela, para o motor e trata como erro (pula para a próxima, se a opção estiver ligada)
+          engine.stop();
+          get().setError("Esta música não está disponível neste app");
         } else {
-          if (backend) engine.stop();
           bufferTimer = setTimeout(() => set({ buffering: false }), 450);
         }
+      };
+      /** Faixa do YouTube que serve de ponto de partida da rádio: a própria, ou (para SoundCloud, Deezer, Spotify, arquivo local) a melhor busca por título e artista. */
+      const ytSeeds = new Map<string, string | null>();
+      const ytSeedOf = async (t: Track): Promise<string | null> => {
+        const e = t.ext; if (!e || !backend) return null;
+        if (e.provider === "youtube") return e.id;
+        if (ytSeeds.has(t.id)) return ytSeeds.get(t.id)!;
+        const found = (await engine.search("youtube", `${e.title} ${e.artists[0] ?? ""}`.trim(), 1).catch(() => null)) ?? [];
+        const id = found[0]?.id ?? null; ytSeeds.set(t.id, id); return id;
       };
       const similar = (seedId: string, n = 15) => {
         if (backend) return []; // no app nativo o catálogo de demonstração não toca: sem rádio real, nada é acrescentado
@@ -103,7 +115,7 @@ export const usePlayer = create<Player>()(
           for (const id of fresh) q.splice(s.index + 1 + Math.floor(Math.random() * (q.length - s.index)), 0, id);
           set({ queue: q });
         };
-        if (cur?.ext?.provider === "youtube") engine.ytRadio(cur.ext.id).then((list) => insert((list ?? []).map((t) => registerTrack(t).id))).catch(() => {});
+        if (cur) ytSeedOf(cur).then((seed) => (seed ? engine.ytRadio(seed) : [])).then((list) => insert((list ?? []).map((t) => registerTrack(t).id))).catch(() => {});
         else insert(similar(s0.queue[s0.index], want));
       };
       return {
@@ -168,8 +180,8 @@ export const usePlayer = create<Player>()(
           if (getSetting("autoLoadMore") && getSetting("similarContent")) {
             // Faixa do YouTube Music: a continuação é a rádio real dela.
             const cur = real(s.queue[s.index]);
-            if (cur?.ext?.provider === "youtube") {
-              engine.ytRadio(cur.ext.id).then((list) => {
+            if (cur) {
+              ytSeedOf(cur).then((seed) => { if (!seed) throw new Error("sem rádio"); return engine.ytRadio(seed); }).then((list) => {
                 const have = new Set(get().queue);
                 const ids = (list ?? []).map((t) => registerTrack(t).id).filter((i) => !have.has(i));
                 if (!ids.length) throw new Error("rádio sem novidades");
@@ -219,8 +231,8 @@ export const usePlayer = create<Player>()(
           const t = getTrack(trackId); if (!t) return;
           toast("Iniciando rádio…");
           if (t.ext) {
-            if (t.ext.provider !== "youtube" || !backend) return toast("A rádio só está disponível para músicas do YouTube Music");
-            engine.ytRadio(t.ext.id).then((list) => {
+            if (!backend) return toast("A rádio só está disponível no app");
+            ytSeedOf(t).then((seed) => { if (!seed) throw new Error("não achei a música no YouTube Music"); return engine.ytRadio(seed); }).then((list) => {
               const ids = (list ?? []).map((x) => registerTrack(x).id).filter((i) => i !== trackId);
               set({ queue: [trackId, ...ids], index: 0, unshuffled: null, shuffle: false, queueTitle: `Rádio de ${t.title}`, radioOf: trackId });
               started();

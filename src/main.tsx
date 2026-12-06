@@ -41,7 +41,12 @@ if (new URLSearchParams(location.search).has("mini") || location.hash === "#mini
   // No app nativo só existem faixas reais: uma fila salva com faixas de demonstração (que "tocam" sem áudio) é descartada.
   if (backend) {
     const st = usePlayer.getState();
-    if (st.queue.some((id) => !getTrack(id)?.ext)) usePlayer.setState({ queue: [], index: 0, position: 0, queueTitle: "", unshuffled: null });
+    if (st.queue.some((id) => !getTrack(id)?.ext)) {
+      const cur = st.queue[st.index];
+      const queue = st.queue.filter((id) => !!getTrack(id)?.ext); // só as inválidas saem; o resto da fila fica
+      const at = queue.indexOf(cur);
+      usePlayer.setState({ queue, index: Math.max(0, at), position: at >= 0 ? st.position : 0, queueTitle: queue.length ? st.queueTitle : "", unshuffled: null });
+    }
   }
   // Primeira execução (só no navegador, que usa o catálogo de demonstração): deixa uma fila pronta (pausada).
   if (!backend && !usePlayer.getState().queue.length) {
