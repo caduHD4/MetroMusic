@@ -750,5 +750,7 @@
   "YouTube Legenda (transcrição)": "YouTube captions (transcript)",
   "Русский": "Русский",
   "한국어": "한국어",
-  "中文": "中文"
+  "中文": "中文",
+  "Corta os trechos silenciosos (no meio e no fim da música)": "Cuts silent stretches (in the middle and at the end of a song)",
+  "Mantém só uma fração de segundo de silêncio": "Keeps only a fraction of a second of silence"
 }
