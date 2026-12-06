@@ -12,6 +12,8 @@ import { toast } from "./ui";
 // eventos `audio:*`. As faixas de demonstração continuam no simulador (`tick`), que também é o
 // que roda fora do Tauri.
 
+/** Ordem dos estilos do Automix = número que o motor recebe (1 + posição). */
+const AUTOMIX_STYLES = ["fade", "quick", "bass", "filter", "vocal", "punch", "ethereal"];
 export type Repeat = "off" | "all" | "one";
 interface Sleep { endsAt?: number; endOfSong?: boolean }
 
@@ -420,6 +422,7 @@ export async function initBackend() {
   const syncAudio = () => {
     engine.setNormalization(!!getSetting("normalization"), Number(getSetting("loudnessLevel")));
     engine.setSkipSilence(getSetting("skipSilence") ? (getSetting("skipSilenceInstant") ? 2 : 1) : 0);
+    engine.setAutomix(getSetting("automix") ? 1 + Math.max(0, AUTOMIX_STYLES.indexOf(String(getSetting("automixStyle") ?? "fade"))) : 0, Number(getSetting("automixBars") ?? 8));
     engine.setCrossfade(getSetting("crossfade") ? Number(getSetting("crossfadeDuration")) : 0);
     if (getSetting("eqOn")) {
       const gains = [
@@ -436,7 +439,7 @@ export async function initBackend() {
   const s0 = P.getState(); engine.setVolume(s0.muted ? 0 : s0.volume); engine.setSpeed(s0.speed);
   P.subscribe((s, prev) => { if (s.queue !== prev.queue || s.index !== prev.index || s.repeat !== prev.repeat) { syncPrecache(); syncNext(); } });
   const watched = ["songCache", "maxSongCache", "preload", "providerOrder", "providerOff",
-    "normalization", "loudnessLevel", "skipSilence", "skipSilenceInstant", "crossfade", "crossfadeDuration", "crossfadeGapless", "autoplay",
+    "normalization", "loudnessLevel", "skipSilence", "skipSilenceInstant", "crossfade", "crossfadeDuration", "automix", "automixStyle", "automixBars", "crossfadeGapless", "autoplay",
     "eqOn", "eqPreamp", "eq31", "eq62", "eq125", "eq250", "eq500", "eq1k", "eq2k", "eq4k", "eq8k", "eq16k"];
   const read = () => JSON.stringify(watched.map((k) => getSetting(k)));
   let last = read();

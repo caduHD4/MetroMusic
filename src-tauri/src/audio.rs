@@ -149,6 +149,9 @@ struct Shared {
     xf_secs: AtomicU32,
     /// Pular silêncio: 0 desligado, 1 mantém até 0,25 s de silêncio, 2 (instantâneo) mantém só 0,05 s.
     skip_mode: AtomicU32,
+    /// Automix: estilo (0 desligado, 1 fade … 7 etéreo) e duração em compassos.
+    am_style: AtomicU32,
+    am_bars: AtomicU32,
     /// Há uma próxima faixa carregada no outro slot (a emenda sem pausa é permitida).
     next_armed: AtomicBool,
     xf_active: AtomicBool,
@@ -340,6 +343,8 @@ impl Engine {
             norm_target: AtomicU32::new((-14f32).to_bits()),
             xf_secs: AtomicU32::new(0f32.to_bits()),
             skip_mode: AtomicU32::new(0),
+            am_style: AtomicU32::new(0),
+            am_bars: AtomicU32::new(8),
             next_armed: AtomicBool::new(false),
             xf_active: AtomicBool::new(false),
             xf_total: AtomicU64::new(0),
@@ -383,6 +388,7 @@ impl Engine {
         self.shared.norm_on.store(on, Ordering::Relaxed);
     }
     /// Duração do crossfade em segundos (0 = só emenda sem pausa).
+    pub fn set_automix(&self, style: u32, bars: u32) { self.shared.am_style.store(style.min(7), Ordering::Relaxed); self.shared.am_bars.store(bars.clamp(2, 32), Ordering::Relaxed); }
     pub fn set_skip_silence(&self, mode: u32) { self.shared.skip_mode.store(mode.min(2), Ordering::Relaxed); }
     pub fn set_crossfade(&self, secs: f32) { self.shared.xf_secs.store(secs.clamp(0.0, 12.0).to_bits(), Ordering::Relaxed); }
     pub fn position(&self) -> f64 { position_of(&self.shared, self.shared.played_frames.load(Ordering::Relaxed)) }
@@ -408,6 +414,7 @@ where
     let mut ng = [1.0f32; 2]; // ganho de normalização suavizado de cada slot
     let mut eq = Eq::new();
     let mut quiet = 0u64; // quadros mudos seguidos (para pular silêncio)
+    let mut lp = [0.0f32; 2]; // passa-baixa do Automix "saída com filtro"
     device
         .build_output_stream(
             config,
@@ -436,6 +443,7 @@ where
                         let (mut xf_done, xf_total) = (sh.xf_done.load(Ordering::Relaxed), sh.xf_total.load(Ordering::Relaxed));
                         let (mut consumed, mut played_base, mut swapped, mut armed_l) = (0u64, 0u64, false, armed);
                         let skip_mode = sh.skip_mode.load(Ordering::Relaxed);
+                        let am_style = sh.am_style.load(Ordering::Relaxed);
                         let keep = (fs * if skip_mode == 2 { SKIP_KEEP_INSTANT } else { SKIP_KEEP }) as u64;
                         for i in 0..frames {
                             gain += (target_gain - gain) * 0.004;
@@ -466,8 +474,16 @@ where
                                     if g.data.len() >= 2 { nl = g.data.pop_front().unwrap_or(0.0) * ng[ib]; nr = g.data.pop_front().unwrap_or(0.0) * ng[ib]; }
                                 }
                                 // potência constante: a soma das energias fica igual do começo ao fim
-                                let t = (xf_done as f32 / xf_total.max(1) as f32).min(1.0) * std::f32::consts::FRAC_PI_2;
-                                let (c, s) = (t.cos(), t.sin());
+                                let p = (xf_done as f32 / xf_total.max(1) as f32).min(1.0);
+                                let (c, s) = automix_gains(am_style, p);
+                                if am_style_filters(am_style) {
+                                    // saída com filtro: o corte do passa-baixa da faixa que sai desce de ~12 kHz a ~200 Hz
+                                    if xf_done == 0 { lp = [l, r]; }
+                                    let hz = 12_000.0 * (200.0f32 / 12_000.0).powf(p);
+                                    let k = 1.0 - (-2.0 * std::f32::consts::PI * hz / fs).exp();
+                                    lp[0] += (l - lp[0]) * k; lp[1] += (r - lp[1]) * k;
+                                    l = lp[0]; r = lp[1];
+                                }
                                 l = l * c + nl * s;
                                 r = r * c + nr * s;
                                 xf_done += 1;
@@ -520,6 +536,24 @@ where
 const SILENCE_AMP: f32 = 0.003_16;
 /// Silêncio que se mantém antes de pular o resto do trecho mudo (s).
 const SKIP_KEEP: f32 = 0.25;
+
+/// Ganhos (saindo, entrando) do Automix no ponto `p` (0..1) da transição. Estilo 0/1 = potência constante.
+fn automix_gains(style: u32, p: f32) -> (f32, f32) {
+    use std::f32::consts::FRAC_PI_2 as Q;
+    let sm = |a: f32, b: f32| { let x = ((p - a) / (b - a)).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+    match style {
+        // corte rápido / impacto: a saída segura e a entrada chega num trecho curto no meio
+        2 | 6 => { let u = sm(0.35, 0.65); ((u * Q).cos(), (u * Q).sin()) }
+        // troca de grave / etéreo: as duas ficam altas ao mesmo tempo por mais tempo
+        3 | 7 => ((p.powf(1.8) * Q).cos(), (p.powf(0.55) * Q).sin()),
+        _ => ((p * Q).cos(), (p * Q).sin()),
+    }
+}
+fn am_style_filters(style: u32) -> bool { style == 4 }
+/// Fração da duração configurada que cada estilo usa de fato.
+pub fn automix_len_factor(style: u32) -> f64 { match style { 2 => 0.4, 3 => 0.8, 4 => 0.7, 5 => 0.7, 6 => 0.35, 7 => 1.6, _ => 1.0 } }
+/// Segundos de uma transição: `bars` compassos de 4 tempos a 120 bpm (o tempo real da faixa não é medido).
+pub fn automix_secs(style: u32, bars: u32) -> f64 { (bars as f64 * 2.0 * automix_len_factor(style)).clamp(1.0, 24.0) }
 const SKIP_KEEP_INSTANT: f32 = 0.05;
 
 /// Descarta do começo do buffer (estéreo intercalado) os quadros seguidos abaixo de `SILENCE_AMP`; devolve quantos quadros saíram.
@@ -729,7 +763,8 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
 
         // hora de começar o crossfade: falta `xf` segundos (de saída) para o fim e a próxima já tem som suficiente
         if let Some(p) = &pending {
-            let xf_cfg = f32_load(&sh.xf_secs) as f64;
+            let am = sh.am_style.load(Ordering::Relaxed);
+            let xf_cfg = if am > 0 { automix_secs(am, sh.am_bars.load(Ordering::Relaxed)) } else { f32_load(&sh.xf_secs) as f64 };
             if xf_cfg > 0.05 && !p.gapless_pair && !sh.xf_active.load(Ordering::Relaxed) && playing {
                 if let Some(dur) = a.duration {
                     let speed = f32_load(&sh.speed).max(0.1) as f64;
@@ -1022,5 +1057,27 @@ mod tests {
         assert_eq!(soft_clip(0.5), 0.5);
         for x in [0.95f32, 1.0, 1.5, 4.0, -3.0] { assert!(soft_clip(x).abs() <= 1.0, "{x} -> {}", soft_clip(x)); }
         assert!(soft_clip(2.0) > soft_clip(1.0)); // continua crescendo (sem platô duro)
+    }
+}
+
+#[cfg(test)]
+mod automix_tests {
+    use super::*;
+    #[test]
+    fn curvas_do_automix_vao_de_uma_faixa_a_outra() {
+        for style in 1..=7 {
+            let (o0, i0) = automix_gains(style, 0.0);
+            let (o1, i1) = automix_gains(style, 1.0);
+            assert!(o0 > 0.99 && i0 < 0.01, "estilo {style} começa na faixa que sai");
+            assert!(o1 < 0.01 && i1 > 0.99, "estilo {style} termina na faixa que entra");
+            let mut prev = (1.0f32, 0.0f32);
+            for k in 1..=100 { let g = automix_gains(style, k as f32 / 100.0); assert!(g.0 <= prev.0 + 1e-4 && g.1 >= prev.1 - 1e-4, "monótona"); prev = g; }
+        }
+    }
+    #[test]
+    fn duracao_segue_os_compassos_e_o_estilo() {
+        assert_eq!(automix_secs(1, 8), 16.0);
+        assert!(automix_secs(2, 8) < automix_secs(1, 8));
+        assert!(automix_secs(7, 32) <= 24.0);
     }
 }

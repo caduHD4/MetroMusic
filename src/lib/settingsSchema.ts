@@ -143,7 +143,7 @@ export const PAGES: Page[] = [
       tg("crossfade", "Crossfade", false, "A música atual some enquanto a próxima entra"),
       sl("crossfadeDuration", "Duração do crossfade", 5, 1, 12, 1, "s", undefined, "crossfade"),
       tg("crossfadeGapless", "Desativar em álbuns sem pausa", true, "Não aplica crossfade em álbuns feitos para tocar contínuos", "crossfade"),
-      tg("automix", "Automix", false, "Transições estilo DJ com casamento de tempo, tom e batida"),
+      tg("automix", "Automix", false, "Transições mais longas e com personalidade entre as músicas, em vez do corte seco (substitui o crossfade comum). Um compasso dura 2 s, como a 120 bpm"),
       sel("automixStyle", "Estilo de mixagem", "fade", [["fade", "Fade — crossfade clássico"], ["quick", "Corte rápido — troca estilo rádio"], ["bass", "Troca de grave — passagem techno"], ["filter", "Saída com filtro"], ["vocal", "Vocal — mantém as vozes claras"], ["punch", "Impacto — curto e direto"], ["ethereal", "Etéreo — longo e sonhador"]], undefined, "automix"),
       sl("automixBars", "Duração da transição", 8, 2, 32, 2, "compassos", undefined, "automix"),
     ] },
@@ -409,8 +409,6 @@ export const PAGES: Page[] = [
 export const NOT_IMPLEMENTED = [
   // aparência / experimentos
   "artistMotion",
-  // player
-  "automix", "automixStyle", "automixBars",
   // armazenamento
   // integrações
   "canvasPriority", "canvasDownload", "spotifyHistory", "spotifyHistoryGlobal",

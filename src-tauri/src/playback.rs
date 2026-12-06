@@ -172,6 +172,7 @@ impl Player {
 
     /// Duração do crossfade em segundos (0 = emenda sem pausa / gapless).
     pub fn set_skip_silence(&self, mode: u32) -> Res<()> { self.engine()?.set_skip_silence(mode); Ok(()) }
+    pub fn set_automix(&self, style: u32, bars: u32) -> Res<()> { self.engine()?.set_automix(style, bars); Ok(()) }
     pub fn set_crossfade(&self, secs: f32) -> Res<()> { self.engine()?.set_crossfade(secs); Ok(()) }
 
     /// Passa já para a faixa pré-carregada (botão "próxima"), com fade curto.

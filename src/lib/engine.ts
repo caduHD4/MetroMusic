@@ -120,6 +120,7 @@ export const engine = {
   // ───────── Motor de áudio: equalizador, normalização, crossfade, advance
   setEq: (on: boolean, gains: number[], preamp: number) => invoke("audio_set_eq", { on, gains, preamp }),
   setNormalization: (on: boolean, target: number) => invoke("audio_set_normalization", { on, target }),
+  setAutomix: (style: number, bars: number) => invoke("audio_set_automix", { style, bars }),
   setSkipSilence: (mode: number) => invoke("audio_set_skip_silence", { mode }),
   setCrossfade: (secs: number) => invoke("audio_set_crossfade", { secs }),
   advance: () => invoke("audio_advance"),

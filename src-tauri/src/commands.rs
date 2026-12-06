@@ -40,6 +40,7 @@ pub fn audio_play(player: P, track: TrackInfo, start: Option<f64>, autoplay: Opt
 #[tauri::command] pub fn audio_set_eq(player: P, on: bool, gains: Vec<f32>, preamp: f32) -> Res<()> { player.set_eq(on, &gains, preamp) }
 #[tauri::command] pub fn audio_set_normalization(player: P, on: bool, target: f32) -> Res<()> { player.set_normalization(on, target) }
 #[tauri::command] pub fn audio_set_skip_silence(player: P, mode: u32) -> Res<()> { player.set_skip_silence(mode) }
+#[tauri::command] pub fn audio_set_automix(player: P, style: u32, bars: u32) -> Res<()> { player.set_automix(style, bars) }
 #[tauri::command] pub fn audio_set_crossfade(player: P, secs: f32) -> Res<()> { player.set_crossfade(secs) }
 #[tauri::command] pub fn audio_advance(player: P) -> Res<()> { player.advance() }
 #[tauri::command] pub fn audio_set_next(player: P, track: Option<TrackInfo>, order: Vec<String>, gapless_pair: bool) -> Res<()> { player.inner().set_next(track, order, gapless_pair) }
