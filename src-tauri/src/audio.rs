@@ -965,7 +965,7 @@ fn decode_loop(
                 b.data.clear();
                 b.eof = false;
             }
-            if !is_next {
+            if sh.cur.load(Ordering::Relaxed) == slot { // só o slot que toca (a próxima faixa que já assumiu também conta)
                 sh.played_frames.store(0, Ordering::Relaxed);
                 sh.base_pos.store(t.to_bits(), Ordering::Relaxed);
                 sh.finished.store(false, Ordering::Relaxed);
@@ -985,7 +985,7 @@ fn decode_loop(
                 b.data.clear();
                 b.eof = false;
             }
-            if !is_next {
+            if sh.cur.load(Ordering::Relaxed) == slot { // só o slot que toca (a próxima faixa que já assumiu também conta)
                 sh.played_frames.store(0, Ordering::Relaxed);
                 sh.base_pos.store(t.to_bits(), Ordering::Relaxed);
                 sh.finished.store(false, Ordering::Relaxed);
