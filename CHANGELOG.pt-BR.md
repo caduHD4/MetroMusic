@@ -4,6 +4,30 @@
 
 Cada versão publicada no GitHub usa o texto da sua seção como "o que mudou" (é o que aparece no aviso de atualização dentro do app).
 
+## 0.1.11
+
+Automix mais inteligente, mini-player expansível e correções ao pular na música.
+
+### Automix
+- **O Automix agora é de verdade.** Ele mede o BPM e o tom de cada música em segundo plano, começa a transição num compasso, ajusta o tempo de quem entra (até ~6%) para casar e encurta a mistura quando tempo ou tom não combinam. O que ele aprende da estrutura de cada faixa fica salvo e melhora a cada nova análise.
+- **Sete estilos mais o Automático.** Fade, corte rápido, troca de grave, saída com filtro, vocal, impacto e etéreo. O "Automático" (padrão) escolhe o melhor para cada par de músicas.
+- Faixas com mais de 15 minutos (mixes, podcasts) não são analisadas, e só uma análise roda por vez.
+
+### Mini-player
+- **Modo expandido 4:5** com capa grande, Fila e Letra sincronizada, aleatório e repetir. Ele lembra o modo.
+
+### Player
+- **Pular na música não volta mais** depois que uma música entra sozinha (gapless ou transição) e em faixas longas do SoundCloud (os segmentos HLS agora baixam em paralelo).
+- **Pular silêncio** e a **qualidade dos downloads** (opção própria) agora funcionam.
+- Os downloads podem guardar o vídeo do Canvas do Spotify, para a arte animada aparecer offline.
+
+### Início e playlists
+- A fonte **Offline** mostra suas baixadas, arquivos locais e cache, em vez de "sem backend".
+- Sem sugestões inventadas nas suas playlists no app.
+
+### Ainda não feito
+- Capas animadas da Apple, histórico do Spotify, arte animada no Discord e reconhecer música continuam "Em breve".
+
 ## 0.1.10
 
 Correção do Discord no Windows.
