@@ -2,7 +2,8 @@
 // mini-player, bandeja, mídia do sistema, atalhos globais, notificações e inicialização.
 
 import { DEFAULTS } from "./settingsSchema";
-import { albumOf, artistOf, getTrack } from "./catalog";
+import { albumOf, artistOf, extLyrics, getTrack } from "./catalog";
+import { ensureLyrics, useLyricsStore } from "./lyricsStore";
 import { currentWindow, emitEvent, invoke, isTauri, onEvent } from "./native";
 import { engine } from "./engine";
 import { useLib } from "../store/library";
@@ -14,7 +15,14 @@ import { getSetting, useSettings } from "../store/settings";
 export interface Snap {
   id: string; title: string; artist: string; album: string; hue: number; seed: number;
   duration: number; position: number; playing: boolean; liked: boolean; speed: number; explicit: boolean; art?: string;
+  shuffle: boolean; repeat: "off" | "all" | "one";
+  /** Só quando o mini-player expandido pede: as próximas faixas (`i` é o índice na fila) e a letra da faixa atual. */
+  up?: { i: number; id: string; title: string; artist: string; art?: string; hue: number; seed: number }[];
+  lyrics?: { state: "loading" | "none" | "ok"; synced: boolean; lines: { t: number; text: string }[] };
 }
+
+/** O que o mini-player expandido está mostrando no lugar da capa (ele avisa com o comando `detail`). */
+let miniDetail: "none" | "queue" | "lyrics" = "none";
 
 function snap(): Snap | null {
   const p = usePlayer.getState();
@@ -23,7 +31,17 @@ function snap(): Snap | null {
   return {
     id: t.id, title: t.title, artist: artistOf(t), album: albumOf(t), hue: t.hue, seed: t.seed, duration: t.duration,
     position: p.position, playing: p.playing, liked: useLib.getState().liked.includes(t.id), speed: p.speed, explicit: t.explicit, art: t.art,
+    shuffle: p.shuffle, repeat: p.repeat,
+    ...(miniDetail === "queue" ? { up: p.queue.slice(p.index + 1, p.index + 41).map((id, k) => { const x = getTrack(id); return x && { i: p.index + 1 + k, id, title: x.title, artist: artistOf(x), art: x.art, hue: x.hue, seed: x.seed }; }).filter(Boolean) as NonNullable<Snap["up"]> } : {}),
+    ...(miniDetail === "lyrics" ? { lyrics: miniLyrics(t.id) } : {}),
   };
+}
+
+function miniLyrics(id: string): NonNullable<Snap["lyrics"]> {
+  const l = extLyrics.get(id);
+  if (l) return { state: "ok", synced: l.synced, lines: l.lines.map((x) => ({ t: x.t, text: x.text })) };
+  const loading = useLyricsStore.getState().loading[id] ?? !extLyrics.has(id);
+  return { state: loading ? "loading" : "none", synced: false, lines: [] };
 }
 
 function nativeUpdate() {
@@ -113,7 +131,7 @@ export function startBridge() {
   // Posição chega a 10 Hz; só repassamos mudanças relevantes e uma amostra por segundo.
   usePlayer.subscribe((s, prev) => {
     const id = s.queue[s.index];
-    const key = `${id}|${s.playing}|${s.speed}|${s.buffering}`;
+    const key = `${id}|${s.playing}|${s.speed}|${s.buffering}|${s.shuffle}|${s.repeat}|${miniDetail === "queue" ? s.queue.length + "." + s.index : ""}`;
     const seeked = Math.abs(s.position - prev.position) > 1.5;
     if (key === lastKey && !seeked && Date.now() - lastPush < 1000) return;
     const trackChanged = !lastKey.startsWith(`${id}|`);
@@ -122,8 +140,10 @@ export function startBridge() {
     push();
     if (changed || seeked) nativeUpdate();
     if (trackChanged) notifyTrack();
+    if (trackChanged && miniDetail === "lyrics") { const t = getTrack(id); if (t) void ensureLyrics(t); }
   });
   useLib.subscribe((s, prev) => { if (s.liked !== prev.liked) push(); });
+  useLyricsStore.subscribe(() => { if (miniDetail === "lyrics") push(); });
 
   onEvent<{ type: string; value?: number }>("mm:cmd", ({ type, value }) => {
     const P = usePlayer.getState();
@@ -134,6 +154,14 @@ export function startBridge() {
       case "next": return P.next();
       case "prev": return P.prev();
       case "seek": if (typeof value === "number") P.seek(value); return;
+      case "shuffle": return P.toggleShuffle();
+      case "repeat": return P.cycleRepeat();
+      case "jump": if (typeof value === "number" && value >= 0 && value < P.queue.length) P.jump(value); return;
+      case "detail": {
+        miniDetail = value === 1 ? "queue" : value === 2 ? "lyrics" : "none";
+        if (miniDetail === "lyrics") { const t = getTrack(P.queue[P.index]); if (t) void ensureLyrics(t); }
+        return push();
+      }
       case "like": { const id = P.queue[P.index]; if (id) useLib.getState().toggleLike(id); return; }
     }
   });
