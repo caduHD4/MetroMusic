@@ -757,5 +757,6 @@
   "Mede o BPM e o tom de cada música, começa a transição num compasso, ajusta o tempo de quem entra e encurta quando tempo ou tom não combinam (substitui o crossfade comum)": "Measures each song's BPM and key, starts the transition on a bar, adjusts the incoming tempo and shortens it when tempo or key do not match (replaces the regular crossfade)",
   "Guardar a arte animada dos downloads": "Keep the animated art of downloads",
   "Não guardar": "Do not keep",
-  "O vídeo fica guardado no app e aparece mesmo sem internet. Precisa do Spotify conectado na hora do download": "The video is kept in the app and shows even offline. Needs Spotify connected at download time"
+  "O vídeo fica guardado no app e aparece mesmo sem internet. Precisa do Spotify conectado na hora do download": "The video is kept in the app and shows even offline. Needs Spotify connected at download time",
+  "Automático — escolhe a melhor para cada par de músicas": "Automatic — picks the best one for each pair of songs"
 }

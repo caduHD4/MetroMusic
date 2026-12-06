@@ -224,6 +224,27 @@ fn estimate_structure(energy: &[f32], hop_s: f32) -> (f32, f32) {
 
 // ───────── Plano da transição
 
+/// Estilo Automático: escolhe o estilo (1 fade, 2 corte rápido, 3 troca de grave, 4 filtro, 5 vocal, 6 impacto, 7 etéreo)
+/// para este par de músicas, pelo tempo, pelo tom e pela forma como a música que sai termina.
+pub fn auto_style(a: &Analysis, b: &Analysis, out_dur: f64) -> u32 {
+    let both = a.bpm > 0.0 && b.bpm > 0.0;
+    if !both { return 1; } // sem batida clara: fade clássico
+    let mut r = a.bpm / b.bpm;
+    while r > 1.41 { r /= 2.0; }
+    while r < 0.707 { r *= 2.0; }
+    let tdiff = (r - 1.0).abs();
+    let kd = match (a.key, b.key) { (Some(x), Some(y)) => camelot_distance(x, y), _ => 2 };
+    if tdiff > 0.12 { return 6; }          // tempos muito diferentes: corte direto, sem tentar misturar
+    if tdiff > 0.06 { return 4; }          // diferentes: o filtro esconde a emenda
+    if kd >= 3 { return 4; }               // tons distantes: some o brilho de quem sai antes de misturar
+    let tail = out_dur - a.outro_start as f64;
+    if tail > 20.0 { return 1; }           // final longo e calmo: fade
+    if a.bpm >= 118.0 && b.bpm >= 118.0 && kd <= 1 { return 3; } // dançante e no mesmo tom: troca de grave
+    if a.bpm < 95.0 && b.bpm < 95.0 && kd <= 1 { return 7; }     // lenta e harmônica: etéreo
+    if tdiff <= 0.02 && kd == 0 { return 5; }                     // praticamente o mesmo som: vocal
+    1
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     /// Posição (s) da faixa que sai em que a transição começa.
@@ -234,13 +255,14 @@ pub struct Plan {
     /// Quanto da faixa que entra é pulado para a primeira batida cair no começo da transição (s).
     pub in_skip: f64,
     pub mode: &'static str,
+    pub style: u32,
     pub key_dist: Option<u32>,
 }
 
 /// Duração base por compasso (4 tempos). Sem BPM medido, supõe 120 bpm.
 fn bar_secs(a: &Analysis) -> f64 { if a.bpm > 0.0 { 240.0 / a.bpm as f64 } else { 2.0 } }
 
-pub fn plan(a: &Analysis, b: &Analysis, style_factor: f64, bars: u32, out_dur: f64) -> Plan {
+pub fn plan(a: &Analysis, b: &Analysis, style_factor: f64, bars: u32, out_dur: f64, style: u32) -> Plan {
     let both = a.bpm > 0.0 && b.bpm > 0.0;
     let (mut r, mut mode) = (1.0f32, "cheio");
     if both {
@@ -264,7 +286,7 @@ pub fn plan(a: &Analysis, b: &Analysis, style_factor: f64, bars: u32, out_dur: f
         if start < 0.0 { start = target.max(0.0); }
     }
     let (in_speed, in_skip) = if both && tdiff <= 0.06 { (r, (b.phase as f64).min(bar_secs(b) / 2.0)) } else { (1.0, 0.0) };
-    Plan { start, secs, in_speed, in_skip, mode, key_dist }
+    Plan { start, secs, in_speed, in_skip, mode, key_dist, style }
 }
 
 // ───────── Armazenamento
@@ -377,7 +399,7 @@ mod tests {
     fn plano_alinha_na_grade_e_adapta_ao_tempo() {
         let a = an(120.0, 0.25, Some((0, false)), 190.0);
         let b = an(122.0, 0.3, Some((7, false)), 0.0);
-        let p = plan(&a, &b, 1.0, 8, 200.0);
+        let p = plan(&a, &b, 1.0, 8, 200.0, 1);
         assert_eq!(p.mode, "cheio");
         assert!((p.secs - 16.0).abs() < 1e-6);
         assert!(((p.start - 0.25) / 2.0 - ((p.start - 0.25) / 2.0).round()).abs() < 1e-6, "começa num compasso: {}", p.start);
@@ -386,14 +408,27 @@ mod tests {
         assert!((p.in_skip - 0.3).abs() < 1e-6);
         // tempos muito diferentes: transição curta e sem esticar
         let c = an(90.0, 0.0, None, 0.0);
-        let q = plan(&a, &c, 1.0, 8, 200.0);
+        let q = plan(&a, &c, 1.0, 8, 200.0, 1);
         assert!(q.secs < p.secs && q.in_speed == 1.0 && q.in_skip == 0.0);
         // meio tempo conta como o mesmo tempo (60 vs 120)
         let h = an(60.5, 0.0, None, 0.0);
-        assert!((plan(&a, &h, 1.0, 8, 200.0).in_speed - 120.0 / 121.0 * 0.5 * 2.0).abs() < 0.02);
+        assert!((plan(&a, &h, 1.0, 8, 200.0, 1).in_speed - 120.0 / 121.0 * 0.5 * 2.0).abs() < 0.02);
         // sem análise: supõe 120 bpm
         let n = an(0.0, 0.0, None, 0.0);
-        assert!((plan(&n, &n, 1.0, 8, 200.0).secs - 16.0).abs() < 1e-6);
+        assert!((plan(&n, &n, 1.0, 8, 200.0, 1).secs - 16.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn estilo_automatico_escolhe_por_par() {
+        let k = Some((0, false));
+        let dance = an(124.0, 0.0, k, 195.0);
+        assert_eq!(auto_style(&dance, &an(125.0, 0.0, Some((7, false)), 0.0), 200.0), 3);
+        assert_eq!(auto_style(&dance, &an(90.0, 0.0, k, 0.0), 200.0), 6);
+        assert_eq!(auto_style(&dance, &an(134.0, 0.0, k, 0.0), 200.0), 4);
+        assert_eq!(auto_style(&dance, &an(124.0, 0.0, Some((6, false)), 0.0), 200.0), 4);
+        assert_eq!(auto_style(&an(0.0, 0.0, None, 0.0), &dance, 200.0), 1);
+        assert_eq!(auto_style(&an(124.0, 0.0, k, 150.0), &an(124.0, 0.0, k, 0.0), 200.0), 1);
+        assert_eq!(auto_style(&an(80.0, 0.0, k, 195.0), &an(82.0, 0.0, Some((7, false)), 0.0), 200.0), 7);
     }
 
     #[test]

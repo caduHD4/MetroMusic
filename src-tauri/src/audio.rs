@@ -156,6 +156,8 @@ struct Shared {
     /// Velocidade extra da faixa que entra durante a transição (f32; 1,0 fora dela) e quanto a posição dela
     /// fica adiantada por causa do começo pulado e do esticamento (s, f64), ajustado na troca.
     am_in_speed: AtomicU32,
+    /// Estilo efetivo da transição em andamento (o Automático decide por par de músicas).
+    am_eff: AtomicU32,
     am_corr: AtomicU64,
     /// Há uma próxima faixa carregada no outro slot (a emenda sem pausa é permitida).
     next_armed: AtomicBool,
@@ -351,6 +353,7 @@ impl Engine {
             am_style: AtomicU32::new(0),
             am_bars: AtomicU32::new(8),
             am_in_speed: AtomicU32::new(1f32.to_bits()),
+            am_eff: AtomicU32::new(0),
             am_corr: AtomicU64::new(0f64.to_bits()),
             next_armed: AtomicBool::new(false),
             xf_active: AtomicBool::new(false),
@@ -395,7 +398,7 @@ impl Engine {
         self.shared.norm_on.store(on, Ordering::Relaxed);
     }
     /// Duração do crossfade em segundos (0 = só emenda sem pausa).
-    pub fn set_automix(&self, style: u32, bars: u32) { self.shared.am_style.store(style.min(7), Ordering::Relaxed); self.shared.am_bars.store(bars.clamp(2, 32), Ordering::Relaxed); }
+    pub fn set_automix(&self, style: u32, bars: u32) { self.shared.am_style.store(style.min(8), Ordering::Relaxed); self.shared.am_bars.store(bars.clamp(2, 32), Ordering::Relaxed); }
     pub fn set_skip_silence(&self, mode: u32) { self.shared.skip_mode.store(mode.min(2), Ordering::Relaxed); }
     pub fn set_crossfade(&self, secs: f32) { self.shared.xf_secs.store(secs.clamp(0.0, 12.0).to_bits(), Ordering::Relaxed); }
     pub fn position(&self) -> f64 { position_of(&self.shared, self.shared.played_frames.load(Ordering::Relaxed)) }
@@ -450,7 +453,7 @@ where
                         let (mut xf_done, xf_total) = (sh.xf_done.load(Ordering::Relaxed), sh.xf_total.load(Ordering::Relaxed));
                         let (mut consumed, mut played_base, mut swapped, mut armed_l) = (0u64, 0u64, false, armed);
                         let skip_mode = sh.skip_mode.load(Ordering::Relaxed);
-                        let am_style = sh.am_style.load(Ordering::Relaxed);
+                        let am_style = sh.am_eff.load(Ordering::Relaxed);
                         let keep = (fs * if skip_mode == 2 { SKIP_KEEP_INSTANT } else { SKIP_KEEP }) as u64;
                         for i in 0..frames {
                             gain += (target_gain - gain) * 0.004;
@@ -704,6 +707,7 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
             Ok(Cmd::Advance) => {
                 if let (Some(p), false) = (&pending, sh.xf_active.load(Ordering::Relaxed)) {
                     if sh.slots[p.slot].buf.lock().data.len() >= (rate as usize / 10) * 2 {
+                        sh.am_eff.store(0, Ordering::Relaxed);
                         sh.xf_total.store((rate as f64 * 0.25) as u64, Ordering::Relaxed);
                         sh.xf_done.store(0, Ordering::Relaxed);
                         sh.xf_active.store(true, Ordering::Relaxed);
@@ -792,7 +796,8 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                     // com as duas faixas analisadas, o plano casa tempo, grade de compassos e tom; senão, o fim da faixa manda
                     if am > 0 && plan_cache.as_ref().map_or(true, |c| c.0 != a.meta.token || c.1 != p.meta.token) {
                         if let (Some(x), Some(y)) = (automix::get(&a.meta.key), automix::get(&p.meta.key)) {
-                            let pl = automix::plan(&x, &y, automix_len_factor(am), sh.am_bars.load(Ordering::Relaxed), dur);
+                            let eff = if am == 8 { automix::auto_style(&x, &y, dur) } else { am };
+                            let pl = automix::plan(&x, &y, automix_len_factor(eff), sh.am_bars.load(Ordering::Relaxed), dur, eff);
                             plan_cache = Some((a.meta.token, p.meta.token, pl));
                         }
                     }
@@ -809,10 +814,11 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                             sh.am_corr.store((skip + pl.secs * (s as f64 - 1.0) / 2.0).to_bits(), Ordering::Relaxed);
                             ramp = Some(s);
                             let (ka, kb) = (automix::get(&a.meta.key), automix::get(&p.meta.key));
-                            emit("audio:mix", json!({ "from": a.meta.key, "to": p.meta.key, "secs": pl.secs, "start": pl.start, "mode": pl.mode, "speed": s, "skip": skip, "keyDist": pl.key_dist,
+                            emit("audio:mix", json!({ "style": pl.style, "from": a.meta.key, "to": p.meta.key, "secs": pl.secs, "start": pl.start, "mode": pl.mode, "speed": s, "skip": skip, "keyDist": pl.key_dist,
                                 "bpmFrom": ka.as_ref().map(|k| k.bpm), "bpmTo": kb.as_ref().map(|k| k.bpm),
                                 "keyFrom": ka.as_ref().and_then(|k| k.camelot()), "keyTo": kb.as_ref().and_then(|k| k.camelot()) }));
                         }
+                        sh.am_eff.store(match &planned { Some(pl) => pl.style, None => if am == 8 { 1 } else { am } }, Ordering::Relaxed);
                         sh.xf_total.store((xf * rate as f64) as u64, Ordering::Relaxed);
                         sh.xf_done.store(0, Ordering::Relaxed);
                         sh.xf_active.store(true, Ordering::Relaxed);

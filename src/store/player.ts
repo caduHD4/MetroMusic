@@ -13,7 +13,7 @@ import { toast } from "./ui";
 // que roda fora do Tauri.
 
 /** Ordem dos estilos do Automix = número que o motor recebe (1 + posição). */
-const AUTOMIX_STYLES = ["fade", "quick", "bass", "filter", "vocal", "punch", "ethereal"];
+const AUTOMIX_STYLES = ["fade", "quick", "bass", "filter", "vocal", "punch", "ethereal", "auto"];
 export type Repeat = "off" | "all" | "one";
 interface Sleep { endsAt?: number; endOfSong?: boolean }
 
@@ -422,7 +422,7 @@ export async function initBackend() {
   const syncAudio = () => {
     engine.setNormalization(!!getSetting("normalization"), Number(getSetting("loudnessLevel")));
     engine.setSkipSilence(getSetting("skipSilence") ? (getSetting("skipSilenceInstant") ? 2 : 1) : 0);
-    engine.setAutomix(getSetting("automix") ? 1 + Math.max(0, AUTOMIX_STYLES.indexOf(String(getSetting("automixStyle") ?? "fade"))) : 0, Number(getSetting("automixBars") ?? 8));
+    engine.setAutomix(getSetting("automix") ? 1 + Math.max(0, AUTOMIX_STYLES.indexOf(String(getSetting("automixStyle") ?? "auto"))) : 0, Number(getSetting("automixBars") ?? 8));
     engine.setCrossfade(getSetting("crossfade") ? Number(getSetting("crossfadeDuration")) : 0);
     if (getSetting("eqOn")) {
       const gains = [
