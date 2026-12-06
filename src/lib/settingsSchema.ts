@@ -289,7 +289,6 @@ export const PAGES: Page[] = [
       tx("discordBtn2Url", "URL do botão 2", "https://…", "Precisa começar com https://", { dep: "discordAdvanced" }),
     ] },
     { title: "Em breve", items: soon(
-      sel("discordStatus", "Status", "online", [["online", "Disponível"], ["idle", "Ausente"], ["dnd", "Não perturbe"]], "O Rich Presence local não controla o status da conta"),
       tg("discordPreferSpotify", "Preferir a presença do Spotify", false, "Esconde a presença do MetroMusic quando o histórico do Spotify controla a música atual"),
       tg("discordCanvas", "Arte animada", false, "Usa a capa animada no Discord quando houver"),
       sel("discordCanvasQuality", "Qualidade da arte animada", "normal", [["low", "Baixa — 448 px, 15 fps, 6 s"], ["normal", "Normal — 448 px, 20 fps, 10 s"], ["high", "Alta — 512 px, 25 fps, 15 s"]], undefined, "discordCanvas"),
@@ -311,7 +310,7 @@ export const PAGES: Page[] = [
     { title: "Canvas", items: [
       tg("spotifyCanvas", "Ativar Spotify Canvas", true, "Mostra o vídeo em loop quando a música tiver um"),
       sel("canvasPriority", "Prioridade da arte animada", "apple", [["apple", "Preferir Apple Music"], ["spotify", "Preferir Spotify"]]),
-      sel("canvasDownload", "Embutir arte animada nos downloads", "off", [["off", "Não embutir"], ["spotify", "Spotify Canvas"], ["apple", "Capas animadas da Apple"], ["both", "Ambos"]], "A maioria dos players não lê esse dado"),
+      sel("canvasDownload", "Guardar a arte animada dos downloads", "off", [["off", "Não guardar"], ["spotify", "Spotify Canvas"]], "O vídeo fica guardado no app e aparece mesmo sem internet. Precisa do Spotify conectado na hora do download"),
     ] },
     { title: "Sincronização", items: [
       tg("spotifyHistory", "Sincronizar histórico de escuta", false, "Experimental: associa o que você toca às faixas do Spotify"),
@@ -411,7 +410,7 @@ export const NOT_IMPLEMENTED = [
   "artistMotion",
   // armazenamento
   // integrações
-  "canvasPriority", "canvasDownload", "spotifyHistory", "spotifyHistoryGlobal",
+  "canvasPriority", "spotifyHistory", "spotifyHistoryGlobal",
 ];
 for (const p of PAGES) for (const sec of p.sections) for (const it of sec.items) {
   const id = "k" in it ? it.k : it.t === "action" ? it.action : it.t === "custom" ? it.id : "";

@@ -23,6 +23,34 @@ pub async fn spotify_canvas(track: TrackInfo) -> Option<String> {
     match providers::spotify::canvas_url(&track).await { Ok(u) => u, Err(e) => { eprintln!("[canvas] {}: {e}", track.key()); None } }
 }
 
+fn canvas_file(app: &AppHandle, key: &str) -> Res<std::path::PathBuf> {
+    let h = key.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    Ok(crate::images::dir(app)?.join("canvas").join(format!("{h:016x}.mp4")))
+}
+
+/// Guarda o vídeo do Canvas da faixa no computador (para ver offline). Devolve o caminho do arquivo.
+#[tauri::command]
+pub async fn canvas_save(app: AppHandle, track: TrackInfo) -> Option<String> {
+    let path = canvas_file(&app, &track.key()).ok()?;
+    if path.exists() { return Some(path.to_string_lossy().into_owned()); }
+    let url = spotify_canvas(track).await?;
+    let resp = crate::http::CLIENT.get(&url).timeout(std::time::Duration::from_secs(40)).send().await.ok()?;
+    if !resp.status().is_success() || resp.content_length().map_or(false, |n| n > 25_000_000) { return None; }
+    let bytes = resp.bytes().await.ok()?;
+    if bytes.len() < 1024 || bytes.len() > 25_000_000 { return None; }
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let tmp = path.with_extension("part");
+    std::fs::write(&tmp, &bytes).ok()?;
+    std::fs::rename(&tmp, &path).ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
+/// Caminho do Canvas guardado da faixa, se existir.
+#[tauri::command]
+pub fn canvas_local(app: AppHandle, key: String) -> Option<String> {
+    canvas_file(&app, &key).ok().filter(|p| p.exists()).map(|p| p.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub async fn source_candidates(track: TrackInfo, order: Vec<String>) -> Vec<providers::Candidate> { providers::candidates(&track, &order).await }
 

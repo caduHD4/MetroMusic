@@ -1,7 +1,7 @@
 // Downloads reais: baixa a faixa inteira para a pasta escolhida, com tags, capa e letra.
 import { engine } from "./engine";
 import { getTrack } from "./catalog";
-import { isTauri, onEvent } from "./native";
+import { invoke, isTauri, onEvent } from "./native";
 import { getSetting } from "../store/settings";
 import { useLib } from "../store/library";
 import { toast } from "../store/ui";
@@ -34,6 +34,8 @@ async function worker() {
         if (!r) throw new Error("sem resposta do app");
         useLib.getState().setDownload(id, 1, r.path);
         if (r.tagWarning) console.warn("download sem tags:", r.tagWarning);
+        // arte animada junto do download: o vídeo fica guardado e a faixa mostra a arte mesmo sem internet
+        if (['spotify', 'both'].includes(String(getSetting("canvasDownload") ?? 'off'))) invoke('canvas_save', { track: t.ext }).catch(() => {});
       } catch (e) {
         failed++;
         useLib.setState((s) => { const d = { ...s.downloads }; delete d[id]; return { downloads: d }; });

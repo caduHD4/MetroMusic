@@ -754,5 +754,8 @@
   "Corta os trechos silenciosos (no meio e no fim da música)": "Cuts silent stretches (in the middle and at the end of a song)",
   "Mantém só uma fração de segundo de silêncio": "Keeps only a fraction of a second of silence",
   "Transições mais longas e com personalidade entre as músicas, em vez do corte seco (substitui o crossfade comum). Um compasso dura 2 s, como a 120 bpm": "Longer transitions with character between songs instead of a hard cut (replaces the regular crossfade). One bar lasts 2 s, as at 120 bpm",
-  "Mede o BPM e o tom de cada música, começa a transição num compasso, ajusta o tempo de quem entra e encurta quando tempo ou tom não combinam (substitui o crossfade comum)": "Measures each song's BPM and key, starts the transition on a bar, adjusts the incoming tempo and shortens it when tempo or key do not match (replaces the regular crossfade)"
+  "Mede o BPM e o tom de cada música, começa a transição num compasso, ajusta o tempo de quem entra e encurta quando tempo ou tom não combinam (substitui o crossfade comum)": "Measures each song's BPM and key, starts the transition on a bar, adjusts the incoming tempo and shortens it when tempo or key do not match (replaces the regular crossfade)",
+  "Guardar a arte animada dos downloads": "Keep the animated art of downloads",
+  "Não guardar": "Do not keep",
+  "O vídeo fica guardado no app e aparece mesmo sem internet. Precisa do Spotify conectado na hora do download": "The video is kept in the app and shows even offline. Needs Spotify connected at download time"
 }

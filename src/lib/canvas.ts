@@ -1,7 +1,7 @@
 import { useLowPerf } from "./perf";
 // Arte animada (Spotify Canvas): busca o vídeo em loop da faixa que toca, se a conta do Spotify estiver conectada.
 import { useEffect, useState } from "react";
-import { invoke, isTauri } from "./native";
+import { fileUrl, invoke, isTauri } from "./native";
 import { getSetting, useSetting } from "../store/settings";
 import type { Track } from "./catalog";
 
@@ -11,6 +11,9 @@ const pending = new Map<string, Promise<string | null>>();
 async function fetchCanvas(t: Track): Promise<string | null> {
   if (!t.ext) return null;
   if (cache.has(t.id)) return cache.get(t.id)!;
+  // um Canvas guardado no download vale mesmo sem internet ou sem o Spotify conectado
+  const saved = await invoke<string | null>("canvas_local", { key: `${t.ext.provider}:${t.ext.id}` }).catch(() => null);
+  if (saved) { const u = fileUrl(saved); cache.set(t.id, u); return u; }
   let p = pending.get(t.id);
   if (!p) {
     p = invoke<string | null>("spotify_canvas", { track: t.ext }).then((u) => u ?? null).catch(() => null)
