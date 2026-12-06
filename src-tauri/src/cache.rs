@@ -219,7 +219,7 @@ impl Cache {
     pub fn limit_bytes(&self) -> u64 { self.limit.load(Ordering::Relaxed) }
 
     pub fn entry_for(&self, s: &StreamInfo) -> Arc<Entry> {
-        let key = format!("{}:{}", s.source, s.source_id);
+        let key = format!("{}:{}{}", s.source, s.source_id, crate::providers::prefs::quality_cache_tag());
         let mut map = self.entries.lock();
         if let Some(e) = map.get(&key) {
             // Arquivo apagado por fora: recomeça do zero.

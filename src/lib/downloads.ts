@@ -30,7 +30,7 @@ async function worker() {
       try {
         if (!t?.ext) throw new Error("só músicas reais podem ser baixadas");
         if (t.ext.provider === "local") throw new Error("essa música já está no computador");
-        const r = await engine.download(t.ext, folder(), getSetting("writeTags") !== false, getSetting("embedLyrics") !== false);
+        const r = await engine.download(t.ext, folder(), getSetting("writeTags") !== false, getSetting("embedLyrics") !== false, String(getSetting("downloadQuality") ?? "max"));
         if (!r) throw new Error("sem resposta do app");
         useLib.getState().setDownload(id, 1, r.path);
         if (r.tagWarning) console.warn("download sem tags:", r.tagWarning);

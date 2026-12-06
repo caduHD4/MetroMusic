@@ -109,11 +109,18 @@ pub fn resolve_folder(app: &tauri::AppHandle, chosen: &str) -> Res<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn download_track(app: tauri::AppHandle, player: tauri::State<'_, std::sync::Arc<crate::playback::Player>>, track: TrackInfo, folder: String, write_tags: bool, embed_lyrics: bool, order: Vec<String>) -> Res<Done> {
+pub async fn download_track(app: tauri::AppHandle, player: tauri::State<'_, std::sync::Arc<crate::playback::Player>>, track: TrackInfo, folder: String, write_tags: bool, embed_lyrics: bool, order: Vec<String>, quality: Option<String>) -> Res<Done> {
+    // a opção "Qualidade dos downloads" vale só dentro desta tarefa (o player mantém a sua)
+    let q = quality.unwrap_or_else(|| "max".into());
+    crate::providers::prefs::with_quality(&q.clone(), download_track_inner(app, player, track, folder, write_tags, embed_lyrics, order, q)).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn download_track_inner(app: tauri::AppHandle, player: tauri::State<'_, std::sync::Arc<crate::playback::Player>>, track: TrackInfo, folder: String, write_tags: bool, embed_lyrics: bool, order: Vec<String>, quality: String) -> Res<Done> {
     let dir = resolve_folder(&app, &folder)?;
     let stream = crate::providers::resolve(&track, &order).await?;
-    let (t, o) = (track.clone(), order.clone());
-    let refresh: Refresh = Arc::new(move || { let (t, o) = (t.clone(), o.clone()); Box::pin(async move { crate::providers::invalidate(&t.provider, &t.id); crate::providers::resolve(&t, &o).await }) });
+    let (t, o, q) = (track.clone(), order.clone(), quality.clone());
+    let refresh: Refresh = Arc::new(move || { let (t, o, q) = (t.clone(), o.clone(), q.clone()); Box::pin(async move { crate::providers::invalidate(&t.provider, &t.id); crate::providers::prefs::with_quality(&q, crate::providers::resolve(&t, &o)).await }) });
     let key = track.key();
     let a2 = app.clone();
     let cache = player.cache.clone();

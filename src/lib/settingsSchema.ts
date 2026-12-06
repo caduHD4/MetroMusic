@@ -412,7 +412,6 @@ export const NOT_IMPLEMENTED = [
   // player
   "automix", "automixStyle", "automixBars",
   // armazenamento
-  "downloadQuality",
   // integrações
   "canvasPriority", "canvasDownload", "spotifyHistory", "spotifyHistoryGlobal",
 ];

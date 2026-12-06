@@ -12,7 +12,16 @@ static PREFS: Lazy<RwLock<Prefs>> = Lazy::new(|| RwLock::new(Prefs { hl: "en".in
 
 static QUALITY: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("max".into()));
 /// Qualidade do áudio (`auto` · `low` · `high` · `max`); valor desconhecido vira `max`.
-pub fn quality() -> String { QUALITY.read().clone() }
+pub fn quality() -> String { QUALITY_OVERRIDE.try_with(|q| q.clone()).unwrap_or_else(|_| QUALITY.read().clone()) }
+
+tokio::task_local! { static QUALITY_OVERRIDE: String; }
+/// Roda `f` com outra qualidade só para essa tarefa (usado pelos downloads, que têm a sua própria opção).
+pub async fn with_quality<F: std::future::Future>(q: &str, f: F) -> F::Output {
+    let q = match q { "auto" | "low" | "high" | "max" => q.to_string(), _ => "max".into() };
+    QUALITY_OVERRIDE.scope(q, f).await
+}
+/// Trecho da chave do cache que separa as qualidades que escolhem outro formato (`auto` e `max` escolhem o mesmo: sem trecho).
+pub fn quality_cache_tag() -> &'static str { match quality().as_str() { "low" => "#low", "high" => "#high", _ => "" } }
 pub fn set_quality(q: &str) { *QUALITY.write() = match q { "auto" | "low" | "high" | "max" => q.to_string(), _ => "max".into() }; }
 
 static SC_QUALITY: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("aac160".into()));
@@ -68,5 +77,25 @@ mod tests {
         set_quality("lixo"); assert_eq!(quality(), "max");
         assert!(set_sc_quality("mp3")); assert!(!set_sc_quality("mp3")); assert_eq!(sc_quality(), "mp3");
         set_sc_quality("lixo"); assert_eq!(sc_quality(), "aac160");
+    }
+}
+
+#[cfg(test)]
+mod quality_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn qualidade_do_download_vale_so_dentro_da_tarefa() {
+        set_quality("max");
+        assert_eq!(quality(), "max");
+        with_quality("high", async {
+            assert_eq!(quality(), "high");
+            assert_eq!(quality_cache_tag(), "#high");
+        }).await;
+        with_quality("lixo", async { assert_eq!(quality(), "max"); assert_eq!(quality_cache_tag(), ""); }).await;
+        assert_eq!(quality(), "max", "fora da tarefa volta a qualidade do player");
+        set_quality("auto");
+        assert_eq!(quality_cache_tag(), "", "auto e max escolhem o mesmo formato");
+        set_quality("max");
     }
 }

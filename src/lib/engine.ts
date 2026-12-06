@@ -54,7 +54,7 @@ export const engine = {
   localIndex: () => invoke<ScanResult | null>("local_index_load"),
   localWatch: (folders: string[]) => invoke("local_watch", { folders }),
   localProbe: (paths: string[], preferEmbedded: boolean) => invoke<(LocalTrack | null)[]>("local_probe", { paths, preferEmbedded }),
-  download: (track: ExtInfo, folder: string, writeTags: boolean, embedLyrics: boolean) => invoke<DownloadDone>("download_track", { track, folder, writeTags, embedLyrics, order: playbackOrder() }),
+  download: (track: ExtInfo, folder: string, writeTags: boolean, embedLyrics: boolean, quality = "max") => invoke<DownloadDone>("download_track", { track, folder, writeTags, embedLyrics, order: playbackOrder(), quality }),
   downloadDelete: (paths: string[], folder: string) => invoke<number>("download_delete", { paths, folder }),
   downloadMissing: (paths: string[]) => invoke<string[]>("download_missing", { paths }),
   imageFetch: (url: string, limitMb: number) => invoke<string>("image_fetch", { url, limitMb }),
