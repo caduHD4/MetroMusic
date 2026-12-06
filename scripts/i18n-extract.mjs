@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 // Lista os textos das Configurações (pt-BR é o idioma-fonte) e mostra o que falta em cada idioma.
 // Uso: node scripts/i18n-extract.mjs [--write]   (--write cria as chaves faltantes com valor vazio)
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
@@ -25,7 +26,7 @@ export function collect() {
     const src = readFileSync(p, "utf8");
     for (const m of src.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) add(JSON.parse(`"${m[1]}"`));
   } } };
-  walk(new URL("../src", import.meta.url).pathname);
+  walk(fileURLToPath(new URL("../src", import.meta.url)));
   return [...out].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 

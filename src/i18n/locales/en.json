@@ -737,5 +737,18 @@
   "escolha do usuário": "user choice",
   "lentidão numa execução anterior": "slowness in a previous run",
   "A galáxia desenha um céu estrelado estático atrás do conteúdo; Ada mostra a imagem da personagem": "The galaxy draws a static starry sky behind the content; Ada shows the character artwork",
-  "Ada": "Ada"
+  "Ada": "Ada",
+  "Arraste para reordenar. Quanto mais alto, maior a prioridade. Cada fonte tem até 8 s para responder; a primeira que tiver a letra vale. Spotify e Deezer só respondem com a conta conectada, e a letra do YouTube Music normalmente não é sincronizada.": "Drag to reorder. The higher, the higher the priority. Each source has up to 8 s to answer; the first one that has the lyrics wins. Spotify and Deezer only answer with the account connected, and YouTube Music lyrics are usually not synced.",
+  "Automático (o idioma original)": "Automatic (the original language)",
+  "Idioma da legenda do YouTube": "YouTube caption language",
+  "Ignora a letra palavra a palavra do Musixmatch, que em algumas faixas fica irregular": "Ignores Musixmatch's word-by-word lyrics, which are uneven on some tracks",
+  "Italiano": "Italiano",
+  "Musixmatch: só linha a linha": "Musixmatch: line by line only",
+  "Português": "Português",
+  "Reprodução pela sua conta e letras": "Playback through your account and lyrics",
+  "Usado quando o vídeo tem uma legenda escrita nesse idioma; senão vale o original. Dá para trocar por música em Letra › Idioma da legenda": "Used when the video has a caption written in that language; otherwise the original is used. You can change it per song under Lyrics › Caption language",
+  "YouTube Legenda (transcrição)": "YouTube captions (transcript)",
+  "Русский": "Русский",
+  "한국어": "한국어",
+  "中文": "中文"
 }
