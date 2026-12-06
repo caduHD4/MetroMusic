@@ -69,8 +69,10 @@ fn show_main_window(app: AppHandle) {
 }
 
 /// Abre o mini-player ou, se já estiver aberto, fecha. Devolve `true` se ficou aberto.
+/// `async` de propósito: no Windows, criar uma janela dentro de um comando síncrono trava o laço de eventos
+/// (a janela nasce em branco e nunca carrega).
 #[tauri::command]
-fn toggle_mini(app: AppHandle, on_top: bool) -> Result<bool, String> {
+async fn toggle_mini(app: AppHandle, on_top: bool) -> Result<bool, String> {
     if let Some(w) = app.get_webview_window("mini") {
         w.close().map_err(|e| e.to_string())?;
         return Ok(false);
@@ -145,7 +147,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app),
             "mini" => {
-                let _ = toggle_mini(app.clone(), true);
+                tauri::async_runtime::spawn(toggle_mini(app.clone(), true));
             }
             "quit" => app.exit(0),
             id @ ("toggle" | "prev" | "next") => {
