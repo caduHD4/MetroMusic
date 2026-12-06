@@ -199,6 +199,7 @@ export const usePlayer = create<Player>()(
         },
         prev: () => { const s = get(); if (s.position > 3 || s.index === 0) return set({ position: 0 }); started({ index: s.index - 1 }); },
         seek: (position) => {
+          if (!Number.isFinite(position)) return; // NaN chegaria ao motor como null e a busca falharia calada
           const id = get().queue[get().index]; const t = getTrack(id);
           const to = Math.max(0, Math.min(position, (t?.duration || position + 1) - 0.5));
           set({ position: to });
