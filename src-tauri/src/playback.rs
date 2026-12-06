@@ -124,7 +124,7 @@ impl Player {
         let cancel = Arc::new(AtomicBool::new(false));
         let (e2, c2) = (entry.clone(), cancel.clone());
         // A busca reabre o arquivo em cache, então o motor recebe um abridor e não um leitor.
-        let open: Box<dyn Fn() -> std::io::Result<crate::cache::Reader> + Send> = Box::new(move || e2.reader(c2.clone()));
+        let open: Arc<dyn Fn() -> std::io::Result<crate::cache::Reader> + Send + Sync> = Arc::new(move || e2.reader(c2.clone()));
         let meta = LoadMeta { token, key: track.key(), source, codec, bitrate, duration_hint: track.duration_ms.map(|d| d as f64 / 1000.0), loudness };
         let ext = entry.ext.clone();
         // Entrega ao motor já com o que o usuário pediu nesse meio-tempo (pausar, retomar, buscar).
@@ -208,7 +208,7 @@ impl Player {
         if stale() { return Ok(()); }
         let cancel = Arc::new(AtomicBool::new(false));
         let (e2, c2) = (entry.clone(), cancel.clone());
-        let open: Box<dyn Fn() -> std::io::Result<crate::cache::Reader> + Send> = Box::new(move || e2.reader(c2.clone()));
+        let open: Arc<dyn Fn() -> std::io::Result<crate::cache::Reader> + Send + Sync> = Arc::new(move || e2.reader(c2.clone()));
         let token = self.token.fetch_add(1, Ordering::SeqCst) + 1;
         let meta = LoadMeta { token, key: track.key(), source, codec, bitrate, duration_hint: track.duration_ms.map(|d| d as f64 / 1000.0), loudness };
         let ext = entry.ext.clone();

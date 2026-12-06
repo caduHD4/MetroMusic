@@ -143,7 +143,7 @@ export const PAGES: Page[] = [
       tg("crossfade", "Crossfade", false, "A música atual some enquanto a próxima entra"),
       sl("crossfadeDuration", "Duração do crossfade", 5, 1, 12, 1, "s", undefined, "crossfade"),
       tg("crossfadeGapless", "Desativar em álbuns sem pausa", true, "Não aplica crossfade em álbuns feitos para tocar contínuos", "crossfade"),
-      tg("automix", "Automix", false, "Transições mais longas e com personalidade entre as músicas, em vez do corte seco (substitui o crossfade comum). Um compasso dura 2 s, como a 120 bpm"),
+      tg("automix", "Automix", false, "Mede o BPM e o tom de cada música, começa a transição num compasso, ajusta o tempo de quem entra e encurta quando tempo ou tom não combinam (substitui o crossfade comum)"),
       sel("automixStyle", "Estilo de mixagem", "fade", [["fade", "Fade — crossfade clássico"], ["quick", "Corte rápido — troca estilo rádio"], ["bass", "Troca de grave — passagem techno"], ["filter", "Saída com filtro"], ["vocal", "Vocal — mantém as vozes claras"], ["punch", "Impacto — curto e direto"], ["ethereal", "Etéreo — longo e sonhador"]], undefined, "automix"),
       sl("automixBars", "Duração da transição", 8, 2, 32, 2, "compassos", undefined, "automix"),
     ] },

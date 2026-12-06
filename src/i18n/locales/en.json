@@ -753,5 +753,6 @@
   "中文": "中文",
   "Corta os trechos silenciosos (no meio e no fim da música)": "Cuts silent stretches (in the middle and at the end of a song)",
   "Mantém só uma fração de segundo de silêncio": "Keeps only a fraction of a second of silence",
-  "Transições mais longas e com personalidade entre as músicas, em vez do corte seco (substitui o crossfade comum). Um compasso dura 2 s, como a 120 bpm": "Longer transitions with character between songs instead of a hard cut (replaces the regular crossfade). One bar lasts 2 s, as at 120 bpm"
+  "Transições mais longas e com personalidade entre as músicas, em vez do corte seco (substitui o crossfade comum). Um compasso dura 2 s, como a 120 bpm": "Longer transitions with character between songs instead of a hard cut (replaces the regular crossfade). One bar lasts 2 s, as at 120 bpm",
+  "Mede o BPM e o tom de cada música, começa a transição num compasso, ajusta o tempo de quem entra e encurta quando tempo ou tom não combinam (substitui o crossfade comum)": "Measures each song's BPM and key, starts the transition on a bar, adjusts the incoming tempo and shortens it when tempo or key do not match (replaces the regular crossfade)"
 }

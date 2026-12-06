@@ -7,6 +7,7 @@
 //!   - o *callback do dispositivo* consome dos buffers (nunca espera nem aloca) e aplica, em ordem:
 //!     mixagem da transição (crossfade ou emenda sem pausa) → equalizador → ganho (normalização, volume, fade).
 
+use crate::automix;
 use crate::cache::Reader;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
@@ -42,7 +43,7 @@ impl MediaSource for Reader {
     fn byte_len(&self) -> Option<u64> { None }
 }
 
-type Opener = Box<dyn Fn() -> std::io::Result<Reader> + Send>;
+type Opener = Arc<dyn Fn() -> std::io::Result<Reader> + Send + Sync>;
 
 /// O que a interface precisa saber da faixa carregada.
 
@@ -152,6 +153,10 @@ struct Shared {
     /// Automix: estilo (0 desligado, 1 fade … 7 etéreo) e duração em compassos.
     am_style: AtomicU32,
     am_bars: AtomicU32,
+    /// Velocidade extra da faixa que entra durante a transição (f32; 1,0 fora dela) e quanto a posição dela
+    /// fica adiantada por causa do começo pulado e do esticamento (s, f64), ajustado na troca.
+    am_in_speed: AtomicU32,
+    am_corr: AtomicU64,
     /// Há uma próxima faixa carregada no outro slot (a emenda sem pausa é permitida).
     next_armed: AtomicBool,
     xf_active: AtomicBool,
@@ -345,6 +350,8 @@ impl Engine {
             skip_mode: AtomicU32::new(0),
             am_style: AtomicU32::new(0),
             am_bars: AtomicU32::new(8),
+            am_in_speed: AtomicU32::new(1f32.to_bits()),
+            am_corr: AtomicU64::new(0f64.to_bits()),
             next_armed: AtomicBool::new(false),
             xf_active: AtomicBool::new(false),
             xf_total: AtomicU64::new(0),
@@ -613,6 +620,9 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
     let mut pending: Option<Pending> = None;
     let mut last_emit = Instant::now();
     let mut buffering = false;
+    // Automix: plano calculado para o par (token que sai, token que entra) e velocidade inicial da rampa em andamento
+    let mut plan_cache: Option<(u64, u64, automix::Plan)> = None;
+    let mut ramp: Option<f32> = None;
     let (loaded_tx, loaded_rx) = channel::<(u64, Option<f64>)>();
 
     // Sobe um decodificador para `slot`; devolve o canal de comandos dele.
@@ -669,6 +679,8 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                 sh.base_pos.store(start.to_bits(), Ordering::Relaxed);
                 sh.playing.store(autoplay, Ordering::Relaxed);
                 let hint = meta.duration_hint;
+                sh.am_in_speed.store(1f32.to_bits(), Ordering::Relaxed); sh.am_corr.store(0f64.to_bits(), Ordering::Relaxed); ramp = None; plan_cache = None;
+                if sh.am_style.load(Ordering::Relaxed) > 0 { analyze_in_background(open.clone(), ext.clone(), meta.key.clone()); }
                 let dec_tx = spawn_decoder(open, ext, start, 0, false, meta.loudness.is_none(), cancel.clone(), meta.token, hint, loaded_tx.clone());
                 emit("audio:state", json!({ "token": meta.token, "state": "buffering" }));
                 buffering = true;
@@ -681,6 +693,7 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                 let slot = 1 - sh.cur.load(Ordering::Relaxed);
                 sh.slots[slot].reset(meta.loudness);
                 let hint = meta.duration_hint;
+                if sh.am_style.load(Ordering::Relaxed) > 0 { analyze_in_background(open.clone(), ext.clone(), meta.key.clone()); }
                 let dec_tx = spawn_decoder(open, ext, 0.0, slot, true, meta.loudness.is_none(), cancel.clone(), meta.token, hint, loaded_tx.clone());
                 sh.next_armed.store(true, Ordering::Relaxed);
                 pending = Some(Pending { cancel, dec_tx, meta, duration: hint, slot, gapless_pair });
@@ -749,6 +762,12 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
 
         // o callback trocou de faixa (crossfade terminou ou emenda sem pausa): a próxima passou a ser a atual
         if sh.swapped.swap(false, Ordering::Relaxed) {
+            if ramp.take().is_some() {
+                let corr = f64_load(&sh.am_corr);
+                sh.base_pos.store((f64_load(&sh.base_pos) + corr).to_bits(), Ordering::Relaxed);
+                sh.am_corr.store(0f64.to_bits(), Ordering::Relaxed);
+            }
+            sh.am_in_speed.store(1f32.to_bits(), Ordering::Relaxed);
             if let Some(p) = pending.take() {
                 if let Some(old) = active.take() { old.cancel.store(true, Ordering::Relaxed); }
                 emit("audio:advanced", json!({ "token": p.meta.token, "key": p.meta.key, "source": p.meta.source, "codec": p.meta.codec, "bitrate": p.meta.bitrate, "duration": p.duration }));
@@ -769,15 +788,43 @@ fn engine_thread(sh: Arc<Shared>, rx: Receiver<Cmd>, emit: Emit, ready: std::syn
                 if let Some(dur) = a.duration {
                     let speed = f32_load(&sh.speed).max(0.1) as f64;
                     let pos = position_of(&sh, sh.played_frames.load(Ordering::Relaxed));
-                    let xf = xf_cfg.min(dur / 3.0);
-                    let remaining = ((dur - pos) / speed).max(0.0);
                     let have = sh.slots[p.slot].buf.lock().data.len() as f64 / 2.0 / rate as f64;
-                    if remaining <= xf + 0.02 && have >= xf.min(1.0) {
+                    // com as duas faixas analisadas, o plano casa tempo, grade de compassos e tom; senão, o fim da faixa manda
+                    if am > 0 && plan_cache.as_ref().map_or(true, |c| c.0 != a.meta.token || c.1 != p.meta.token) {
+                        if let (Some(x), Some(y)) = (automix::get(&a.meta.key), automix::get(&p.meta.key)) {
+                            let pl = automix::plan(&x, &y, automix_len_factor(am), sh.am_bars.load(Ordering::Relaxed), dur);
+                            plan_cache = Some((a.meta.token, p.meta.token, pl));
+                        }
+                    }
+                    let planned = plan_cache.as_ref().filter(|c| am > 0 && c.0 == a.meta.token && c.1 == p.meta.token && pos <= c.2.start + 1.0).map(|c| c.2.clone());
+                    let (xf, go, skip) = match &planned {
+                        Some(pl) => (pl.secs, pos >= pl.start - 0.02, pl.in_skip),
+                        None => { let xf = xf_cfg.min(dur / 3.0); (xf, ((dur - pos) / speed).max(0.0) <= xf + 0.02, 0.0) }
+                    };
+                    if go && have >= xf.min(1.0) + skip {
+                        if let Some(pl) = &planned {
+                            if skip > 0.0 { let n = ((skip * rate as f64) as usize) * 2; let mut b = sh.slots[p.slot].buf.lock(); let n = n.min(b.data.len()); b.data.drain(..n); }
+                            let s = pl.in_speed;
+                            sh.am_in_speed.store(s.to_bits(), Ordering::Relaxed);
+                            sh.am_corr.store((skip + pl.secs * (s as f64 - 1.0) / 2.0).to_bits(), Ordering::Relaxed);
+                            ramp = Some(s);
+                            let (ka, kb) = (automix::get(&a.meta.key), automix::get(&p.meta.key));
+                            emit("audio:mix", json!({ "from": a.meta.key, "to": p.meta.key, "secs": pl.secs, "start": pl.start, "mode": pl.mode, "speed": s, "skip": skip, "keyDist": pl.key_dist,
+                                "bpmFrom": ka.as_ref().map(|k| k.bpm), "bpmTo": kb.as_ref().map(|k| k.bpm),
+                                "keyFrom": ka.as_ref().and_then(|k| k.camelot()), "keyTo": kb.as_ref().and_then(|k| k.camelot()) }));
+                        }
                         sh.xf_total.store((xf * rate as f64) as u64, Ordering::Relaxed);
                         sh.xf_done.store(0, Ordering::Relaxed);
                         sh.xf_active.store(true, Ordering::Relaxed);
                     }
                 }
+            }
+        }
+        // a faixa que entra volta ao tempo normal aos poucos, até a troca
+        if let Some(s) = ramp {
+            if sh.xf_active.load(Ordering::Relaxed) {
+                let prog = (sh.xf_done.load(Ordering::Relaxed) as f32 / sh.xf_total.load(Ordering::Relaxed).max(1) as f32).min(1.0);
+                sh.am_in_speed.store((s + (1.0 - s) * prog).to_bits(), Ordering::Relaxed);
             }
         }
 
@@ -851,6 +898,40 @@ fn seek_source(src: &mut Source, target: f64, cancel: &AtomicBool) -> Result<(Op
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Decodifica a faixa inteira em segundo plano só para medir BPM, tom e estrutura (o resultado vai para `automix`).
+fn analyze_in_background(open: Opener, ext: String, key: String) {
+    if !automix::claim(&key) { return; }
+    std::thread::Builder::new().name("automix-analyzer".into()).spawn(move || {
+        let result = (|| -> Result<Option<automix::Analysis>, String> {
+            let mut src = open_source(&open, &ext)?;
+            let mut an = automix::Analyzer::new(src.src_rate);
+            let mut sbuf: Option<SampleBuffer<f32>> = None;
+            let mut mono: Vec<f32> = Vec::new();
+            loop {
+                let packet = match src.format.next_packet() {
+                    Ok(p) => p,
+                    Err(SymErr::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                    Err(SymErr::ResetRequired) => { src.decoder.reset(); continue; }
+                    Err(e) => return Err(format!("{e}")),
+                };
+                if packet.track_id() != src.track_id { continue; }
+                let Ok(decoded) = src.decoder.decode(&packet) else { continue };
+                let spec = *decoded.spec();
+                if sbuf.as_ref().map_or(true, |s| s.capacity() < decoded.capacity() * spec.channels.count()) { sbuf = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec)); }
+                let sb = sbuf.as_mut().unwrap();
+                sb.copy_interleaved_ref(decoded);
+                let ch = spec.channels.count().max(1);
+                mono.clear();
+                mono.extend(sb.samples().chunks_exact(ch).map(|f| f.iter().sum::<f32>() / ch as f32));
+                an.push(&mono);
+            }
+            Ok(an.finish())
+        })();
+        match result { Ok(Some(a)) => { automix::put(&key, a); } Ok(None) => eprintln!("[automix] {key}: faixa curta demais para analisar"), Err(e) => eprintln!("[automix] {key}: análise falhou: {e}") }
+        automix::release(&key);
+    }).ok();
+}
+
 fn decode_loop(
     open: Opener, ext: String, start: f64, sh: Arc<Shared>, rate: u32, slot: usize, is_next: bool, measure: bool,
     cancel: Arc<AtomicBool>, cmds: Receiver<DecCmd>, loaded: Sender<(u64, Option<f64>)>, token: u64, hint_duration: Option<f64>,
@@ -903,7 +984,7 @@ fn decode_loop(
         let mut seek_to = None;
         while let Ok(DecCmd::Seek(t)) = cmds.try_recv() { seek_to = Some(t); }
         if let Some(t) = seek_to { reposition!(t); }
-        if is_next { resampler.ratio = (src.src_rate as f64 * f32_load(&sh.speed) as f64) / rate as f64; }
+        if is_next { resampler.ratio = (src.src_rate as f64 * f32_load(&sh.speed) as f64 * f32_load(&sh.am_in_speed) as f64) / rate as f64; }
         if eof { std::thread::sleep(Duration::from_millis(40)); continue; }
         {
             let mut b = me.buf.lock();
