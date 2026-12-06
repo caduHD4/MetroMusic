@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { create } from "zustand";
 import { Ban, Check, Copy, Crown, DoorOpen, Download, Ellipsis, FileUp, History as HistoryIcon, ListPlus, LogIn, Mic, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Settings, Share2, Trash2, UserMinus, Users, Volume2, VolumeX, Wand2, Wifi, WifiOff, X, Headphones, SlidersHorizontal } from "lucide-react";
 import { artistOf, getTrack, sample, songs } from "../lib/catalog";
+import { backend } from "../lib/engine";
 import { useLT } from "../lib/lt/session";
 import { trackMenu } from "../lib/menus";
 import { copyText, cx, dayLabel, norm } from "../lib/util";
@@ -95,6 +96,16 @@ export function TogetherPage() {
 
 // ───────── Reconhecer música
 export function RecognizePage() {
+  // No app nativo não existe reconhecimento de áudio (exigiria um serviço de impressão digital): não finge um resultado.
+  if (backend) return (
+    <div className="px-8 pt-5 pb-10">
+      <h1 className="text-[2.1rem] font-bold tracking-tight mb-4">Reconhecer música</h1>
+      <Empty icon={<Mic />} title="Em breve" text="O reconhecimento de música ainda não está disponível neste app." />
+    </div>
+  );
+  return <RecognizeDemo />;
+}
+function RecognizeDemo() {
   const [state, setState] = useState<"idle" | "listening" | "processing" | "match" | "none" | "error">("idle");
   const [found, setFound] = useState<string | null>(null);
   const [tab, setTab] = useState<"now" | "history">("now");

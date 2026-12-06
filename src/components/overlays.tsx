@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDownToLine, Check, ChevronRight, CornerDownLeft, Heart, ListEnd, ListPlus, ListStart, Play, Search, Shuffle, Trash2, X } from "lucide-react";
 import { albums, artistOf, artists, getArtist, songs } from "../lib/catalog";
+import { backend } from "../lib/engine";
 import { tracksMenu } from "../lib/menus";
 import { PAGES } from "../lib/settingsSchema";
 import { cx, norm } from "../lib/util";
@@ -139,9 +140,9 @@ export function CommandPalette() {
     const hit = (s: string) => norm(s).includes(n);
     return [
       ...base.filter((c) => hit(c.label) || (c.sub && hit(c.sub))).slice(0, 7),
-      ...artists.filter((a) => hit(a.name)).slice(0, 3).map((a): Cmd => ({ label: a.name, sub: "Artista", group: "Catálogo", cover: { hue: a.hue, seed: a.seed, artist: true }, run: () => nav(`artist/${a.id}`) })),
-      ...albums.filter((a) => hit(a.title)).slice(0, 3).map((a): Cmd => ({ label: a.title, sub: `Álbum · ${getArtist(a.artistId)?.name}`, group: "Catálogo", cover: a, run: () => nav(`album/${a.id}`) })),
-      ...songs.filter((t) => hit(t.title)).slice(0, 5).map((t): Cmd => ({ label: t.title, sub: `Música · ${artistOf(t)}`, group: "Catálogo", cover: t, run: () => P.play([t.id], 0, "Busca") })),
+      ...(backend ? [] : artists).filter((a) => hit(a.name)).slice(0, 3).map((a): Cmd => ({ label: a.name, sub: "Artista", group: "Catálogo", cover: { hue: a.hue, seed: a.seed, artist: true }, run: () => nav(`artist/${a.id}`) })),
+      ...(backend ? [] : albums).filter((a) => hit(a.title)).slice(0, 3).map((a): Cmd => ({ label: a.title, sub: `Álbum · ${getArtist(a.artistId)?.name}`, group: "Catálogo", cover: a, run: () => nav(`album/${a.id}`) })),
+      ...(backend ? [] : songs).filter((t) => hit(t.title)).slice(0, 5).map((t): Cmd => ({ label: t.title, sub: `Música · ${artistOf(t)}`, group: "Catálogo", cover: t, run: () => P.play([t.id], 0, "Busca") })),
       { label: `Buscar "${q.trim()}"`, group: "Busca", run: () => nav(`search/${encodeURIComponent(q.trim())}`) },
     ];
   }, [q, open]);

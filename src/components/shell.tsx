@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AudioLines, ChevronLeft, ChevronRight, CircleUser, Clock, Compass, Gift, History, House, Keyboard, Library, LogOut, Mic, PanelLeft, Plus, Search, Settings, TrendingUp, Users, WifiOff, X, Check, ChevronDown, Import, CloudOff, Wifi } from "lucide-react";
 import { albums, artistOf, artists, getArtist, songs, SOURCES } from "../lib/catalog";
+import { backend } from "../lib/engine";
 import { addTo, playlistMenu } from "../lib/menus";
 import { cx, norm } from "../lib/util";
 import { AUTO, resolvePlaylist, useLib } from "../store/library";
@@ -112,9 +113,9 @@ function SearchBox() {
     if (!n) return [] as { label: string; sub: string; go: () => void; cover?: { hue: number; seed: number; artist?: boolean } }[];
     const hit = (s: string) => norm(s).includes(n);
     return [
-      ...artists.filter((a) => hit(a.name)).slice(0, 2).map((a) => ({ label: a.name, sub: tr("Artista"), cover: { hue: a.hue, seed: a.seed, artist: true }, go: () => nav(`artist/${a.id}`) })),
-      ...albums.filter((a) => hit(a.title)).slice(0, 2).map((a) => ({ label: a.title, sub: `Álbum · ${getArtist(a.artistId)?.name}`, cover: a, go: () => nav(`album/${a.id}`) })),
-      ...songs.filter((t) => hit(t.title)).slice(0, 4).map((t) => ({ label: t.title, sub: `Música · ${artistOf(t)}`, cover: t, go: () => usePlayer.getState().play([t.id], 0, "Busca") })),
+      ...(backend ? [] : artists).filter((a) => hit(a.name)).slice(0, 2).map((a) => ({ label: a.name, sub: tr("Artista"), cover: { hue: a.hue, seed: a.seed, artist: true }, go: () => nav(`artist/${a.id}`) })),
+      ...(backend ? [] : albums).filter((a) => hit(a.title)).slice(0, 2).map((a) => ({ label: a.title, sub: `Álbum · ${getArtist(a.artistId)?.name}`, cover: a, go: () => nav(`album/${a.id}`) })),
+      ...(backend ? [] : songs).filter((t) => hit(t.title)).slice(0, 4).map((t) => ({ label: t.title, sub: `Música · ${artistOf(t)}`, cover: t, go: () => usePlayer.getState().play([t.id], 0, "Busca") })),
     ];
   }, [n]);
   const go = (text: string) => { const s = text.trim(); if (!s) return; if (openMusicLink(s)) { setFocus(false); input.current?.blur(); setQ(""); return; } if (!paused) useLib.getState().pushSearch(s); setFocus(false); input.current?.blur(); nav(`search/${encodeURIComponent(s)}`); };

@@ -86,6 +86,7 @@ export const usePlayer = create<Player>()(
         }
       };
       const similar = (seedId: string, n = 15) => {
+        if (backend) return []; // no app nativo o catálogo de demonstração não toca: sem rádio real, nada é acrescentado
         const t = getTrack(seedId); const inQueue = new Set(get().queue);
         const pool = songs.filter((s) => !inQueue.has(s.id));
         const same = pool.filter((s) => s.artistId === t?.artistId);

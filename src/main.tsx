@@ -15,7 +15,8 @@ import { startUpdater } from "./lib/updater";
 import { startLocal } from "./lib/local";
 import { startPerf } from "./lib/perf";
 import { verifyDownloads } from "./lib/downloads";
-import { getPlaylist, loadExternalTracks } from "./lib/catalog";
+import { getPlaylist, getTrack, loadExternalTracks } from "./lib/catalog";
+import { backend } from "./lib/engine";
 import { initBackend, initHistoryTracker, usePlayer } from "./store/player";
 import { getSetting, initSettingsFile } from "./store/settings";
 import { useLib } from "./store/library";
@@ -37,8 +38,13 @@ if (new URLSearchParams(location.search).has("mini") || location.hash === "#mini
   if (!getSetting("persistentQueue")) usePlayer.setState({ queue: [], index: 0, position: 0 });
   if (!getSetting("rememberShuffleRepeat")) usePlayer.setState({ shuffle: false, repeat: "off" });
 
-  // Primeira execução: deixa uma fila pronta (pausada) para o player não abrir vazio.
-  if (!usePlayer.getState().queue.length) {
+  // No app nativo só existem faixas reais: uma fila salva com faixas de demonstração (que "tocam" sem áudio) é descartada.
+  if (backend) {
+    const st = usePlayer.getState();
+    if (st.queue.some((id) => !getTrack(id)?.ext)) usePlayer.setState({ queue: [], index: 0, position: 0, queueTitle: "", unshuffled: null });
+  }
+  // Primeira execução (só no navegador, que usa o catálogo de demonstração): deixa uma fila pronta (pausada).
+  if (!backend && !usePlayer.getState().queue.length) {
     const mix = getPlaylist("mix0")!;
     usePlayer.setState({ queue: mix.trackIds, index: 0, queueTitle: mix.title, position: 0 });
   }
