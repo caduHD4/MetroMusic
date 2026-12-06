@@ -335,22 +335,33 @@ impl Cache {
         Ok(())
     }
 
+    /// Baixa vários segmentos HLS ao mesmo tempo (faixas longas levariam minutos um a um) e grava na ordem.
     async fn segment_step(&self, entry: &Arc<Entry>, stream: &StreamInfo, idx: usize) -> Result<(), DlErr> {
-        let url = stream.segments.get(idx).ok_or_else(|| DlErr::Net("segmento inexistente".into()))?;
-        let mut req = CLIENT.get(url);
-        for (k, v) in &stream.headers { req = req.header(k.as_str(), v.as_str()); }
-        let resp = req.send().await.map_err(|e| DlErr::Net(e.to_string()))?;
-        let status = resp.status().as_u16();
-        if matches!(status, 401 | 403 | 404 | 410) { return Err(DlErr::Expired); }
-        if !resp.status().is_success() { return Err(DlErr::Net(format!("HTTP {status}"))); }
-        let bytes = resp.bytes().await.map_err(|e| DlErr::Net(e.to_string()))?;
-        let have = entry.st.lock().have;
-        self.append(entry, have, &bytes)?;
-        let mut s = entry.st.lock();
-        s.have = have + bytes.len() as u64;
-        s.seg_next = idx + 1;
-        if s.seg_next >= stream.segments.len() { s.total = Some(s.have); s.complete = true; }
-        entry.cv.notify_all();
+        const PARALLEL: usize = 6;
+        let end = (idx + PARALLEL).min(stream.segments.len());
+        if idx >= end { return Err(DlErr::Net("segmento inexistente".into())); }
+        let handles: Vec<_> = (idx..end).map(|i| {
+            let (url, headers) = (stream.segments[i].clone(), stream.headers.clone());
+            tokio::spawn(async move {
+                let mut req = CLIENT.get(&url);
+                for (k, v) in &headers { req = req.header(k.as_str(), v.as_str()); }
+                let resp = req.send().await.map_err(|e| DlErr::Net(e.to_string()))?;
+                let status = resp.status().as_u16();
+                if matches!(status, 401 | 403 | 404 | 410) { return Err(DlErr::Expired); }
+                if !resp.status().is_success() { return Err(DlErr::Net(format!("HTTP {status}"))); }
+                resp.bytes().await.map(|b| b.to_vec()).map_err(|e| DlErr::Net(e.to_string()))
+            })
+        }).collect();
+        for (k, h) in handles.into_iter().enumerate() {
+            let bytes = h.await.map_err(|e| DlErr::Net(e.to_string()))??;
+            let have = entry.st.lock().have;
+            self.append(entry, have, &bytes)?;
+            let mut s = entry.st.lock();
+            s.have = have + bytes.len() as u64;
+            s.seg_next = idx + k + 1;
+            if s.seg_next >= stream.segments.len() { s.total = Some(s.have); s.complete = true; }
+            entry.cv.notify_all();
+        }
         Ok(())
     }
 

@@ -953,6 +953,17 @@ fn decode_loop(
     macro_rules! reposition {
         ($t:expr) => {{
             let t: f64 = $t;
+            // a posição já vai para o ponto pedido: a busca pode esperar o download chegar lá, e a barra não deve voltar
+            {
+                let mut b = me.buf.lock();
+                b.data.clear();
+                b.eof = false;
+            }
+            if !is_next {
+                sh.played_frames.store(0, Ordering::Relaxed);
+                sh.base_pos.store(t.to_bits(), Ordering::Relaxed);
+                sh.finished.store(false, Ordering::Relaxed);
+            }
             src = open_source(&open, &ext)?;
             resampler.reset();
             resampler.ratio = (src.src_rate as f64 * f32_load(&sh.speed) as f64) / rate as f64;
