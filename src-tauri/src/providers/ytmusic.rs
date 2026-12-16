@@ -266,7 +266,7 @@ fn shelf_rows(shelf: &Value) -> (Vec<Value>, Option<String>) {
     (rows, token)
 }
 
-const HEADERS: [&str; 5] = ["musicResponsiveHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer", "musicDetailHeaderRenderer", "musicEditablePlaylistDetailHeaderRenderer"];
+const HEADERS: [&str; 6] = ["musicResponsiveHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer", "musicDetailHeaderRenderer", "musicEditablePlaylistDetailHeaderRenderer", "musicHeaderRenderer"];
 
 fn kind_of(id: &str) -> &'static str {
     if id.starts_with("UC") { "artist" } else if id.starts_with("MPRE") || id.starts_with("OLAK") { "album" } else { "playlist" }
@@ -398,6 +398,17 @@ pub async fn radio(video_id: Option<&str>, playlist_id: Option<&str>) -> Res<Vec
             duration_ms: r.get("lengthText").and_then(first_run).and_then(|t| parse_duration(&t)), artwork_url: thumb(r), explicit: is_explicit(r), ..Default::default()
         })
     }).collect())
+}
+
+/// A faixa é um clipe ou vídeo? As músicas de álbum (`ATV`) só têm a capa parada.
+pub async fn is_video(video_id: &str) -> Res<bool> {
+    let visitor = visitor_data().await;
+    let body = json!({ "context": context(&WEB_REMIX, &visitor), "videoId": video_id, "playlistId": format!("RDAMVM{video_id}"), "isAudioOnly": true, "enablePersistentPlaylistPanel": true });
+    let v = post("next", &WEB_REMIX, &visitor, body, true).await?;
+    let panel = find_all(&v, "playlistPanelVideoRenderer");
+    let row = panel.iter().find(|r| r.get("videoId").and_then(|i| i.as_str()) == Some(video_id)).ok_or("o YouTube Music não devolveu a faixa")?;
+    let kind = find_all(row, "musicVideoType").first().and_then(|k| k.as_str()).unwrap_or("");
+    Ok(matches!(kind, "MUSIC_VIDEO_TYPE_OMV" | "MUSIC_VIDEO_TYPE_UGC" | "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC"))
 }
 
 // ───────── Gerenciar playlists e biblioteca (exigem sessão)

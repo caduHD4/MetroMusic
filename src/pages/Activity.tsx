@@ -1,3 +1,4 @@
+import { fetchRecaps } from "../lib/ytRecaps";
 import { useDiscord } from "../lib/discord";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -151,10 +152,7 @@ export function WrappedPage() {
   useEffect(() => {
     if (!live || choice !== "choose" || recaps) return;
     let dead = false;
-    engine.ytLibrary("playlists").then((p) => {
-      if (dead || !p) return;
-      setRecaps(p.items.filter((i) => i.collection && /recap|replay/i.test(i.collection.title)).map((i) => ({ id: i.collection!.id, title: i.collection!.title, subtitle: i.collection!.subtitle, artwork: i.collection!.artwork })));
-    }).catch((e) => !dead && setError(String(e)));
+    fetchRecaps().then((list) => { if (!dead) setRecaps(list); }).catch((e) => !dead && setError(String(e)));
     return () => { dead = true; };
   }, [live, choice, recaps]);
   const open = async (r: { id: string; title: string }) => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Library as LibraryIcon, Pencil, Radio, Trash2, WifiOff } from "lucide-react";
 import { registerTrack } from "../lib/catalog";
 import { engine, type RItem, type RSection } from "../lib/engine";
-import { registerPage, RemoteCard, RemoteSections } from "../components/remote";
+import { registerPage, RemoteCard, RemoteSections, TrackCard } from "../components/remote";
 import { TrackList, Grid } from "../components/media";
 import { Btn, Cover, Empty, IconBtn, Spinner } from "../components/ui";
 import { usePlayer } from "../store/player";
@@ -64,12 +64,15 @@ export default function RemoteCollection({ kind, id }: { kind: string; id: strin
     return () => { dead = true; };
   }, [kind, id, provider, savedTick]);
 
-  const gridItems = useMemo(() => (data?.items ?? []).filter((i) => i.collection), [data]);
+  const gridItems = useMemo(() => (data?.items ?? []).filter((i) => i.collection || i.track), [data]);
+  // páginas em grade ("Ouvir de novo"): as músicas vêm como cartões, misturadas às playlists
+  const gridIds = useMemo(() => gridItems.flatMap((i) => (i.track ? [`${i.track.provider}:${i.track.id}`] : [])), [gridItems]);
   if (error) return <Empty icon={<WifiOff />} title="Não foi possível abrir" text={error}><Btn variant="primary" onClick={() => setNonce((n) => n + 1)}>Tentar de novo</Btn></Empty>;
   if (!data) return <div className="grid place-items-center h-80 text-t3"><Spinner className="size-7" /></div>;
 
   const artist = kind === "artist";
-  const first = data.ids[0];
+  const playIds = data.ids.length ? data.ids : gridIds;
+  const first = playIds[0];
   // no Spotify só dá para salvar álbum e seguir artista (playlist de outra pessoa não é possível por aqui)
   const canManage = loggedIn(provider) && (kind === "album" || kind === "artist" || (kind === "playlist" && provider === "youtube"));
   const libraryMenu = (e: React.MouseEvent<HTMLElement>) => {
@@ -92,14 +95,14 @@ export default function RemoteCollection({ kind, id }: { kind: string; id: strin
     <div className="pb-10">
       <Hero hue={id.length * 37 % 360} seed={id.length * 911} round={artist} kind={KIND[kind] ?? "Coleção"} title={data.title || "Sem título"} description={data.description ?? undefined}
         cover={<Cover hue={id.length * 37 % 360} seed={id.length * 911} src={data.artwork ?? undefined} artist={artist} className="w-full" />}
-        meta={<span>{data.subtitle}{data.ids.length > 0 && !data.subtitle.includes("músicas") ? ` · ${data.ids.length} músicas` : ""}</span>}>
-        <PlayActions ids={data.ids} title={data.title} disabled={!data.ids.length} />
+        meta={<span>{data.subtitle}{playIds.length > 0 && !data.subtitle.includes("músicas") ? ` · ${playIds.length} músicas` : ""}</span>}>
+        <PlayActions ids={playIds} title={data.title} disabled={!playIds.length} />
         {first && <IconBtn label="Iniciar rádio" size={44} onClick={() => usePlayer.getState().startRadio(first)}><Radio /></IconBtn>}
         {canManage && <Btn variant="soft" icon={<LibraryIcon />} onClick={libraryMenu}>{artist ? (saved ? "Seguindo" : "Seguir") : saved ? "Na biblioteca" : "Biblioteca"}</Btn>}
       </Hero>
       {data.ids.length > 0 && <div className="px-5"><TrackList ids={data.ids} title={data.title} showAlbum={kind !== "album"} ctxOf={() => (data.editable && kind === "playlist" && loggedIn(provider) ? { remote: { provider, playlistId: id } } : {})} /></div>}
       <div className="px-8 mt-8">
-        {gridItems.length > 0 && <div className="mb-9"><Grid>{gridItems.map((i, k) => <RemoteCard key={k} c={i.collection!} />)}</Grid></div>}
+        {gridItems.length > 0 && <div className="mb-9"><Grid>{gridItems.map((i, k) => (i.collection ? <RemoteCard key={k} c={i.collection} /> : <TrackCard key={k} id={`${i.track!.provider}:${i.track!.id}`} ids={gridIds} title={data.title} />))}</Grid></div>}
         <RemoteSections sections={data.sections} />
         {!data.ids.length && !data.sections.length && !gridItems.length && <Empty icon={<WifiOff />} title="Nada por aqui" text="Esta página não tem músicas para mostrar." />}
       </div>

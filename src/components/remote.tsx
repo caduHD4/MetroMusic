@@ -4,7 +4,9 @@ import { getTrack, registerTrack } from "../lib/catalog";
 import { engine, type RCollection, type RPage, type RSection } from "../lib/engine";
 import { cx } from "../lib/util";
 import { usePlayer } from "../store/player";
-import { nav, toast } from "../store/ui";
+import { nav, toast, useUI } from "../store/ui";
+import { trackMenu } from "../lib/menus";
+import { isRecapShelf } from "../lib/ytRecaps";
 import { Shelf, TrackTile } from "./media";
 import { Btn, Cover } from "./ui";
 
@@ -17,6 +19,7 @@ export function registerSections(sections: RSection[]) {
 }
 export function registerPage(p: RPage) {
   p.tracks.forEach((t) => registerTrack(t));
+  p.items.forEach((i) => i.track && registerTrack(i.track));
   registerSections(p.sections);
   return p;
 }
@@ -77,7 +80,7 @@ export function RemoteSections({ sections, cardWidth = 172 }: { sections: RSecti
           );
         }
         return (
-          <Shelf key={si} title={s.title} sub={s.label ?? undefined} onMore={s.more ? () => nav(`yt/browse/${s.more}`) : undefined}>
+          <Shelf key={si} title={s.title} sub={s.label ?? undefined} onMore={s.more ? () => nav(isRecapShelf(s) ? "yt/recaps" : `yt/browse/${s.more}`) : undefined}>
             {s.items.map((it, k) => it.collection
               ? <div key={it.collection.kind + it.collection.id + k} style={{ width: cardWidth }} className="shrink-0 snap-start"><RemoteCard c={it.collection} /></div>
               : it.track ? <div key={it.track.id + k} style={{ width: cardWidth }} className="shrink-0 snap-start"><TrackCard id={`${it.track.provider}:${it.track.id}`} ids={tracks} title={s.title} /></div> : null)}
@@ -89,13 +92,13 @@ export function RemoteSections({ sections, cardWidth = 172 }: { sections: RSecti
 }
 
 /** Música solta num carrossel: capa quadrada que toca ao clicar. */
-function TrackCard({ id, ids, title }: { id: string; ids: string[]; title: string }) {
+export function TrackCard({ id, ids, title }: { id: string; ids: string[]; title: string }) {
   const t = getTrack(id);
   const current = usePlayer((s) => s.queue[s.index] === id);
   const playing = usePlayer((s) => s.playing && s.queue[s.index] === id);
   if (!t) return null;
   return (
-    <motion.div whileHover="hover" role="button" tabIndex={0} onClick={() => (current ? usePlayer.getState().toggle() : usePlayer.getState().play(ids.length ? ids : [id], Math.max(0, ids.indexOf(id)), title))}
+    <motion.div whileHover="hover" role="button" tabIndex={0} onContextMenu={(e) => useUI.getState().openMenu(e, trackMenu(t))} onClick={() => (current ? usePlayer.getState().toggle() : usePlayer.getState().play(ids.length ? ids : [id], Math.max(0, ids.indexOf(id)), title))}
       className="group p-3 -m-1.5 rounded-2xl hover:bg-s1 transition-colors duration-200">
       <motion.div variants={{ hover: { y: -3 } }} className="relative">
         <Cover hue={t.hue} seed={t.seed} src={t.art} className="w-full shadow-lg shadow-black/25" />

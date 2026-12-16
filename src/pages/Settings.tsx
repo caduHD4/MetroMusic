@@ -259,10 +259,13 @@ function Changelog() {
   return <div className="p-4">{log.map(([v, d, items]) => <div key={v}><div className="flex items-baseline gap-2 mb-2"><span className="font-semibold">Versão {v}</span><span className="text-t3 text-[0.82rem]">{d}</span></div><ul className="list-disc pl-5 text-t2 space-y-1">{items.map((i) => <li key={i}>{i}</li>)}</ul></div>)}</div>;
 }
 function About() {
+  const t = useT();
+  const current = useUpdate((s) => s.current);
+  useEffect(() => { currentVersion(); }, []);
   return (
     <div className="p-6 text-center">
       <div className="size-20 rounded-3xl bg-accent text-accent-fg grid place-items-center mx-auto mb-4"><AudioLines className="size-10" /></div>
-      <div className="text-[1.6rem] font-bold tracking-tight">MetroMusic</div><div className="text-t3">Versão 0.1.0 · prévia da interface</div>
+      <div className="text-[1.6rem] font-bold tracking-tight">MetroMusic</div>{current && <div className="text-t3">{t("Versão")} {current}</div>}
       <p className="text-t2 max-w-md mx-auto mt-4">Player de música para desktop, offline e online, feito com Rust e Tauri. Baseado nas ideias do MetroFuse e do Metrolist.</p>
       <div className="flex justify-center gap-2 mt-5 flex-wrap"><Btn variant="ghost" icon={<Scale />} onClick={() => toast("GNU General Public License v3.0")}>Licença GPL-3.0</Btn></div>
       <div className="mt-7 text-left max-w-md mx-auto rounded-xl bg-s2 divide-y divide-line">{[["Baseado em", "MetroFuse · Metrolist · InnerTune · OuterTune"], ["Letras", "Better Lyrics · LrcLib"], ["Interface", "Tauri · React · Tailwind · Motion"]].map(([k, v]) => <div key={k} className="flex justify-between gap-4 px-4 py-2.5 text-[0.86rem]"><span className="text-t3">{k}</span><span className="text-right">{v}</span></div>)}</div>
