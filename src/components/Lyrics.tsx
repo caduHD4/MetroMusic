@@ -193,7 +193,7 @@ export function LyricsView({ track, scale = 1, className }: { track: Track; scal
 
 /** Letra atual sob a capa e na barra do player. Com "Linha de letra suave" mostra a anterior, a atual (com brilho que cresce
  *  conforme a linha é cantada) e a próxima; desligada, só a linha atual. */
-export function LyricLineNow({ track, className }: { track: Track; className?: string }) {
+export function LyricLineNow({ track, className, wrap }: { track: Track; className?: string; /** linhas longas quebram em vez de cortar */ wrap?: boolean }) {
   const real = useRealLyrics(track);
   const lyrics = useMemo(() => getLyrics(track), [track, real.version]);
   const offset = useLyr((s) => s.offset[track.id] ?? 0);
@@ -206,10 +206,10 @@ export function LyricLineNow({ track, className }: { track: Track; className?: s
   const asMain = useSetting<boolean>("romanizeAsMain");
   const show = (x?: LyricLine) => (x ? (asMain ? (rom(x.text) ?? x.text) : x.text) : "");
   const line = l && pos < l.end + 1.5 ? show(l) : "";
-  if (!smooth) return <div key={line} className={cx("truncate", className)} style={{ animation: "none" }}>{line || "♪"}</div>;
+  if (!smooth) return <div key={line} className={cx(wrap ? "text-balance" : "truncate", className)} style={{ animation: "none" }}>{line || "♪"}</div>;
   const prev = l ? lyrics!.lines[active - 1] : undefined, next = l ? lyrics!.lines[active + 1] : undefined;
   const p = l ? Math.min(1, Math.max(0, (pos - l.t) / Math.max(0.3, l.end - l.t))) : 0;
-  const row = "truncate transition-[opacity,filter,transform] duration-500 ease-out";
+  const row = cx(wrap ? "text-balance" : "truncate", "transition-[opacity,filter,transform] duration-500 ease-out");
   return (
     <div className={cx(className?.replace(/\bh-7\b/, ""), "flex flex-col gap-0.5 min-h-[5.4rem] justify-center")} data-smooth-inline>
       <div className={cx(row, "text-[0.82em] opacity-40")} style={{ filter: "blur(0.6px)" }}>{show(prev) || "\u00A0"}</div>

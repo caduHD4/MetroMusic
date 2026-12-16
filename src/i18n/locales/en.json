@@ -758,5 +758,19 @@
   "Guardar a arte animada dos downloads": "Keep the animated art of downloads",
   "Não guardar": "Do not keep",
   "O vídeo fica guardado no app e aparece mesmo sem internet. Precisa do Spotify conectado na hora do download": "The video is kept in the app and shows even offline. Needs Spotify connected at download time",
-  "Automático — escolhe a melhor para cada par de músicas": "Automatic — picks the best one for each pair of songs"
+  "Automático — escolhe a melhor para cada par de músicas": "Automatic — picks the best one for each pair of songs",
+  "Versão": "Version",
+  "Música": "Song",
+  "Vídeo": "Video",
+  "Não foi possível carregar o vídeo desta música": "Could not load the video for this song",
+  "O YouTube Music ainda não fez nenhum Recap para esta conta.": "YouTube Music has not made any Recap for this account yet.",
+  "Diminuir o vídeo": "Make the video smaller",
+  "Aumentar o vídeo": "Make the video larger",
+  "Sair da tela cheia (Esc)": "Exit full screen (Esc)",
+  "Tela cheia": "Full screen",
+  "Embaixo do vídeo": "Below the video",
+  "Ao lado do vídeo": "Beside the video",
+  "No vídeo, escurecido": "On the video, dimmed",
+  "No vídeo, com blur": "On the video, blurred",
+  "Sem letra": "No lyrics"
 }

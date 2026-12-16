@@ -310,6 +310,47 @@ pub async fn resolve(video_id: &str, expected_ms: Option<u64>) -> Res<StreamInfo
     Err(format!("YouTube Music: nenhum stream para {video_id} ({})", failures.join("; ")))
 }
 
+// ───────── Vídeo (botão Música/Vídeo do Tocando agora)
+
+#[derive(Clone, Debug)]
+pub struct VideoStream { pub url: String, pub ua: &'static str, pub len: u64, expires_at_ms: u64 }
+
+static VIDEOS: Lazy<SyncMutex<HashMap<String, VideoStream>>> = Lazy::new(|| SyncMutex::new(HashMap::new()));
+
+/// O maior H.264 em MP4 de até 720p com URL direta: (url, tamanho em bytes).
+fn pick_video(player: &Value) -> Option<(String, u64)> {
+    at(player, "streamingData.adaptiveFormats")?.as_array()?.iter().filter_map(|f| {
+        let mime = f.get("mimeType")?.as_str()?;
+        if !mime.starts_with("video/mp4") || !codec_of(mime).starts_with("avc1") { return None; }
+        let (w, h) = (f.get("width")?.as_u64()?, f.get("height")?.as_u64()?);
+        let short = w.min(h); // vídeo em pé: o "720p" é a largura
+        if short > 720 { return None; }
+        Some((short, f.get("url")?.as_str()?.to_string(), f.get("contentLength")?.as_str()?.parse::<u64>().ok()?))
+    }).max_by_key(|x| x.0).map(|(_, url, len)| (url, len))
+}
+
+pub async fn resolve_video(video_id: &str) -> Res<VideoStream> {
+    if let Some(s) = VIDEOS.lock().get(video_id).filter(|s| s.expires_at_ms > now_ms() + 30_000).cloned() { return Ok(s); }
+    let visitor = visitor_data().await;
+    let one = |c: &'static Client| {
+        let visitor = visitor.clone();
+        async move {
+            let body = json!({ "context": context(c, &visitor), "videoId": video_id, "playlistId": null, "contentCheckOk": true, "racyCheckOk": true });
+            let player = post("player", c, &visitor, body, false).await?;
+            let (url, len) = pick_video(&player).ok_or_else(|| format!("{}: sem vídeo H.264 com URL direta", c.key))?;
+            let expires_at_ms = expiry_ms(&url, now_ms(), None);
+            Ok::<_, String>(VideoStream { url, ua: c.ua, len, expires_at_ms })
+        }
+    };
+    let mut race: FuturesUnordered<_> = PLAYBACK_CLIENTS.iter().map(one).collect();
+    while let Some(r) = race.next().await {
+        if let Ok(s) = r { VIDEOS.lock().insert(video_id.to_string(), s.clone()); return Ok(s); }
+    }
+    Err(format!("o YouTube não devolveu vídeo para {video_id}"))
+}
+
+pub fn invalidate_video(video_id: &str) { VIDEOS.lock().remove(video_id); }
+
 /// Uma faixa de legenda do vídeo.
 #[derive(Clone, Debug)]
 pub struct CaptionTrack { pub lang: String, pub name: String, pub auto: bool, pub url: String, pub ua: &'static str }

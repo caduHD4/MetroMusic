@@ -1,16 +1,20 @@
 import { useLowPerf } from "../lib/perf";
 import { useCanvas } from "../lib/canvas";
+import { useVideo } from "../lib/video";
+import { playerNow } from "../lib/clock";
 import { useCoverTone } from "../lib/coverTone";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, Reorder } from "motion/react";
-import { AudioLines, Cast, ChevronDown, Ellipsis, Gauge, GripVertical, Heart, Info, ListMusic, ListPlus, Maximize2, MicVocal, Minimize2, Moon, Pause, PictureInPicture2, Play, Repeat, Repeat1, RotateCcw, Share2, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Trash2, TriangleAlert, Volume1, Volume2, VolumeX, Waypoints, X, Copy } from "lucide-react";
-import { artistOf, albumOf, getArtist, getTrack, getTracks, sourceName, type SourceId, type Track } from "../lib/catalog";
+import { AudioLines, Cast, Check, Expand, Music, Shrink, Video, ChevronDown, Ellipsis, Gauge, GripVertical, Heart, Info, ListMusic, ListPlus, Maximize2, MicVocal, Minimize2, Moon, Pause, PictureInPicture2, Play, Repeat, Repeat1, RotateCcw, Share2, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Trash2, TriangleAlert, Volume1, Volume2, VolumeX, Waypoints, X, Copy } from "lucide-react";
+import { artistOf, albumOf, getArtist, getLyrics, getTrack, getTracks, sourceName, type SourceId, type Track } from "../lib/catalog";
 import { sleepMenu, trackMenu } from "../lib/menus";
 import { copyText, cx, fmtCount, fmtLong, fmtTime } from "../lib/util";
 import { useLib } from "../store/library";
 import { useCurrent, usePlayer, useProvider } from "../store/player";
-import { useSetting } from "../store/settings";
+import { setSetting, useSetting } from "../store/settings";
 import { nav, openDialog, toast, useUI } from "../store/ui";
+import { ensureLyrics, useLyricsStore } from "../lib/lyricsStore";
 import { LyricLineNow, LyricsMenuButton, LyricsView } from "./Lyrics";
 import { SourceIcon } from "../lib/brands";
 import { isNativeMac } from "../lib/native";
@@ -356,6 +360,81 @@ function Backdrop({ t }: { t: Track }) {
   );
 }
 
+/** Vídeo da faixa, sem som: o áudio continua sendo o do motor, e o vídeo só acompanha a posição dele. */
+function TrackVideo({ src, onError, className }: { src: string; onError: () => void; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const playing = usePlayer((s) => s.playing && !s.buffering), speed = usePlayer((s) => s.speed);
+  useEffect(() => {
+    const sync = () => {
+      const v = ref.current; if (!v) return;
+      const at = playerNow(), ended = Number.isFinite(v.duration) && at >= v.duration - 0.1;
+      if (v.readyState >= 1 && !v.seeking && !ended && Math.abs(v.currentTime - at) > (playing ? 0.35 : 0.08)) v.currentTime = at;
+      v.playbackRate = speed;
+      if (playing && !ended) { if (v.paused) v.play().catch(() => {}); } else if (!v.paused) v.pause();
+    };
+    sync();
+    const id = setInterval(sync, 400);
+    return () => clearInterval(id);
+  }, [playing, speed, src]);
+  return <video ref={ref} src={src} muted playsInline preload="auto" onError={onError} data-track-video className={cx("absolute inset-0 size-full bg-black animate-[fade_0.4s_ease]", className)} />;
+}
+
+type VideoSize = "normal" | "big" | "full";
+
+/** Onde a letra fica com o vídeo expandido. */
+type VideoLyrics = "below" | "side" | "dim" | "blur" | "off";
+const VIDEO_LYRICS: [VideoLyrics, string][] = [["below", "Embaixo do vídeo"], ["side", "Ao lado do vídeo"], ["dim", "No vídeo, escurecido"], ["blur", "No vídeo, com blur"], ["off", "Sem letra"]];
+/** Largura do vídeo expandido: a maior que cabe na altura que sobra em cada disposição. */
+const BIG_WIDTH: Record<VideoLyrics, string> = {
+  below: "w-[min(86vw,max(20rem,calc((100vh-30rem)*16/9)))]",
+  side: "w-[min(52vw,calc((100vh-23rem)*16/9))] max-[900px]:w-[86vw]",
+  dim: "w-[min(86vw,calc((100vh-23rem)*16/9))]",
+  blur: "w-[min(86vw,calc((100vh-23rem)*16/9))]",
+  off: "w-[min(86vw,calc((100vh-23rem)*16/9))]",
+};
+
+/** O clipe com os botões de tamanho. Em tela cheia sai do layout (portal) e a janela do app vai junto. */
+function VideoStage({ src, size, setSize, onError, overlay }: { src: string; size: VideoSize; setSize: (s: VideoSize) => void; onError: () => void; overlay?: React.ReactNode }) {
+  const full = size === "full";
+  useEffect(() => {
+    if (!full) return;
+    let restore = () => {}, gone = false;
+    import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+      const w = getCurrentWindow();
+      if (gone || (await w.isFullscreen())) return; // já estava em tela cheia: não mexe na janela
+      restore = () => void w.setFullscreen(false);
+      await w.setFullscreen(true);
+      if (gone) restore();
+    }).catch(() => {});
+    // Esc sai da tela cheia antes de o atalho global fechar o Tocando agora
+    const onKey = (e: KeyboardEvent) => { if (e.key !== "Escape") return; e.stopPropagation(); setSize("normal"); };
+    window.addEventListener("keydown", onKey, true);
+    return () => { gone = true; restore(); window.removeEventListener("keydown", onKey, true); };
+  }, [full, setSize]);
+  const buttons = (
+    <div className="absolute top-2 right-2 z-10 flex gap-1.5 opacity-0 group-hover/video:opacity-100 focus-within:opacity-100 transition-opacity" onDoubleClick={(e) => e.stopPropagation()}>
+      {!full && <IconBtn label={size === "big" ? "Diminuir o vídeo" : "Aumentar o vídeo"} size={36} className="!bg-black/60 !text-white hover:!bg-black/80" onClick={() => setSize(size === "big" ? "normal" : "big")}>{size === "big" ? <Minimize2 /> : <Maximize2 />}</IconBtn>}
+      <IconBtn label={full ? "Sair da tela cheia (Esc)" : "Tela cheia"} size={36} className="!bg-black/60 !text-white hover:!bg-black/80" onClick={() => setSize(full ? "normal" : "full")}>{full ? <Shrink /> : <Expand />}</IconBtn>
+    </div>
+  );
+  if (full) return createPortal(
+    <div data-theme="dark" data-video-full className="group/video fixed inset-0 z-[80] bg-black text-white" onDoubleClick={() => setSize("normal")}>
+      <TrackVideo src={src} onError={onError} className="object-contain" />
+      {buttons}
+      <div className="absolute inset-x-0 bottom-0 z-10 px-8 pt-16 pb-5 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover/video:opacity-100 focus-within:opacity-100 transition-opacity" onDoubleClick={(e) => e.stopPropagation()}>
+        <Seek times="below" />
+        <Transport big />
+      </div>
+    </div>, document.body);
+  return (
+    <div className="group/video absolute inset-0 rounded-3xl overflow-hidden bg-black" onDoubleClick={() => setSize("full")}>
+      <TrackVideo src={src} onError={onError} className="object-contain" />
+      {overlay}
+      {buttons}
+    </div>
+  );
+}
+
 export function NowPlaying() {
   const open = useUI((s) => s.nowPlaying), setOpen = useUI((s) => s.setNowPlaying), lyricsOnly = useUI((s) => s.lyricsOnly), setLyricsOnly = useUI((s) => s.setLyricsOnly), openMenuAt = useUI((s) => s.openMenuAt);
   const t = useCurrent();
@@ -364,6 +443,24 @@ export function NowPlaying() {
   const align = useSetting<string>("playerTextAlign"), underCover = useSetting<boolean>("lyricsUnderCover"), hideThumb = useSetting<boolean>("hidePlayerThumbnail"), mode = useSetting<string>("playerBackground");
   const dark = mode !== "solid";
   const canvas = useCanvas(open ? t : null);
+  const video = useVideo(open ? t : null);
+  const wantVideo = useSetting<boolean>("playerVideo");
+  const [broken, setBroken] = useState<string | null>(null);
+  const showVideo = !!video && wantVideo === true && !hideThumb && video !== broken;
+  const [size, setSize] = useState<VideoSize>("normal");
+  useEffect(() => { if (!open || !showVideo) setSize("normal"); }, [open, showVideo]);
+  const big = showVideo && size === "big" && !lyricsOnly;
+  const savedLyrics = useSetting<VideoLyrics>("videoLyrics");
+  const videoLyrics: VideoLyrics = VIDEO_LYRICS.some(([k]) => k === savedLyrics) ? savedLyrics : "below";
+  useLyricsStore((s) => s.version); // redesenha quando a letra chega
+  useEffect(() => { if (big && t) void ensureLyrics(t); }, [big, t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // as opções de linha atual precisam de letra com tempo; sem ela, o vídeo não escurece à toa
+  const synced = big && !!t && !!getLyrics(t)?.synced;
+  const overlay = synced && (videoLyrics === "dim" || videoLyrics === "blur") ? (
+    <div data-video-lyrics={videoLyrics} className={cx("absolute inset-0 grid place-items-center px-10 pointer-events-none text-white animate-[fade_0.3s_ease]", videoLyrics === "blur" ? "bg-black/25 backdrop-blur-xl" : "bg-black/55")}>
+      <LyricLineNow track={t!} wrap className="w-full text-center text-[clamp(1.2rem,3.4vh,2.1rem)] font-bold leading-snug" />
+    </div>
+  ) : null;
   return (
     <AnimatePresence>
       {open && t && (
@@ -383,15 +480,24 @@ export function NowPlaying() {
             <AnimatePresence initial={false}>
               {!lyricsOnly && (
                 <motion.div key="art" initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: "auto" }} exit={{ opacity: 0, width: 0 }} transition={{ type: "spring", stiffness: 260, damping: 32 }} className="flex flex-col justify-center min-w-0 shrink-0">
-                  <div className={cx("w-[min(46vh,34vw)]", align === "center" && "text-center")}>
+                  <div className={cx(big ? BIG_WIDTH[videoLyrics] : "w-[min(46vh,34vw)]", "transition-[width] duration-300", align === "center" && "text-center")}>
+                    {/* o espaço fica reservado mesmo sem vídeo, para a capa não pular ao trocar de faixa */}
+                    {!hideThumb && (
+                      <div className={cx("flex justify-center items-center gap-2 mb-3", (!video || video === broken) && "invisible")}>
+                        <Segmented id="np-media" value={showVideo ? "video" : "music"} onChange={(v) => setSetting("playerVideo", v === "video")} options={[["music", <><Music />Música</>], ["video", <><Video />Vídeo</>]]} />
+                        {big && <Btn size="sm" variant="soft" icon={<MicVocal />} onClick={(e: React.MouseEvent<HTMLElement>) => openMenuAt(e.currentTarget, VIDEO_LYRICS.map(([k, label]) => ({ label, icon: k === videoLyrics ? <Check /> : <span />, onClick: () => setSetting("videoLyrics", k) })))}>Letra</Btn>}
+                      </div>
+                    )}
                     <AnimatePresence mode="popLayout" initial={false}>
                       <motion.div key={t.id} initial={{ opacity: 0, scale: 0.9, rotate: -2 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.92 }} transition={{ type: "spring", stiffness: 260, damping: 26 }}>
                         {hideThumb ? <div className="w-full aspect-square rounded-3xl bg-white/8 grid place-items-center"><AudioLines className="size-24 text-accent" /></div>
-                          : <motion.div animate={{ scale: 1 }} className="relative"><Cover hue={t.hue} seed={t.seed} src={t.art} hires className="w-full rounded-3xl shadow-2xl shadow-black/50" />
-                            {canvas && <video key={canvas} src={canvas} autoPlay loop muted playsInline data-canvas className="absolute inset-0 size-full rounded-3xl object-cover animate-[fade_0.6s_ease]" />}</motion.div>}
+                          : <motion.div animate={{ scale: 1 }} className="relative">{big ? <div className="w-full aspect-video" /> : <Cover hue={t.hue} seed={t.seed} src={t.art} hires className="w-full rounded-3xl shadow-2xl shadow-black/50" />}
+                            {canvas && !showVideo && <video key={canvas} src={canvas} autoPlay loop muted playsInline data-canvas className="absolute inset-0 size-full rounded-3xl object-cover animate-[fade_0.6s_ease]" />}
+                            {showVideo && <VideoStage key={video} overlay={overlay} src={video} size={size} setSize={setSize} onError={() => { setBroken(video); toast("Não foi possível carregar o vídeo desta música"); }} />}</motion.div>}
                       </motion.div>
                     </AnimatePresence>
-                    {underCover && <LyricLineNow track={t} className="mt-5 h-7 text-[1.05rem] font-semibold text-t2" />}
+                    {underCover && !big && <LyricLineNow track={t} className="mt-5 h-7 text-[1.05rem] font-semibold text-t2" />}
+                    {synced && videoLyrics === "below" && <div data-video-lyrics="below"><LyricLineNow track={t} wrap className="mt-3 text-center text-[1.2rem] font-semibold leading-snug text-t1" /></div>}
                     <div className={cx("mt-4 flex items-center gap-3", align === "center" && "justify-center")}>
                       <div className="min-w-0 flex-1">
                         <button className="block max-w-full truncate text-[1.7rem] font-bold tracking-tight hover:underline leading-tight" onClick={() => nav(`album/${t.albumId}`)} onDoubleClick={() => { copyText(t.title); toast("Título copiado"); }}>{t.title}</button>
@@ -400,12 +506,12 @@ export function NowPlaying() {
                       <IconBtn label="Compartilhar" size={42} className="bg-white/8" onClick={() => openDialog("share", { title: t.title, kind: "track", id: t.id })}><Share2 /></IconBtn>
                       <div className="rounded-full bg-white/8"><LikeBtn id={t.id} size={42} /></div>
                     </div>
-                    <div className="mt-3"><QualityBadge t={t} /></div>
+                    {!(big && videoLyrics === "below") && <div className="mt-3"><QualityBadge t={t} /></div>}
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
-            <div className={cx("flex flex-col min-w-0 min-h-0", lyricsOnly ? "w-[min(60rem,84vw)]" : "w-[min(36rem,40vw)] max-[900px]:hidden")}>
+            <div className={cx("flex flex-col min-w-0 min-h-0", lyricsOnly ? "w-[min(60rem,84vw)]" : "w-[min(36rem,40vw)] max-[900px]:hidden", big && (videoLyrics === "side" ? "!w-[min(26rem,27vw)]" : "hidden"))}>
               {!lyricsOnly && (
                 <div className="flex items-center gap-2 pt-1 pb-2 shrink-0">
                   <Segmented id="np-side" value={side} onChange={setSide} options={[["lyrics", <><MicVocal />Letra</>], ["queue", <><ListMusic />Fila</>]]} />

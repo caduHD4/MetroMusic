@@ -31,6 +31,7 @@ mod playback;
 mod preload;
 mod providers;
 mod settings;
+mod video;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -232,7 +233,11 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState::default())
+        .register_asynchronous_uri_scheme_protocol("mmvideo", |_ctx, request, responder| {
+            tauri::async_runtime::spawn(async move { responder.respond(video::serve(request).await) });
+        })
         .invoke_handler(tauri::generate_handler![
+            video::yt_video,
             toggle_mini, show_main_window, set_close_to_tray, update_now_playing, dev_flag,
             files::file_read_text, files::file_write_text, files::file_write_base64, settings::settings_load, settings::settings_save, commands::content_prefs_set, commands::audio_quality_set, ai::ai_translate, discord::discord_set, commands::provider_health, commands::source_candidates, commands::spotify_canvas, local::local_scan, local::local_index_load, local::local_probe, importer::import_match, images::image_fetch, images::image_cache_stats, images::image_cache_clear, downloads::download_track, downloads::download_delete, downloads::download_missing, local::local_watch, awake::keep_awake_set, links::open_url,
             commands::search_online, commands::audio_play, commands::audio_pause, commands::audio_resume, commands::audio_seek,
