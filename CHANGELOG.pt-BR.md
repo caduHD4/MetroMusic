@@ -4,6 +4,24 @@
 
 Cada versão publicada no GitHub usa o texto da sua seção como "o que mudou" (é o que aparece no aviso de atualização dentro do app).
 
+## 0.1.12
+
+Clipes no Tocando agora, todos os seus Recaps e correções na Início.
+
+### Vídeo
+- **Botão Música / Vídeo no Tocando agora.** Quando a faixa é um vídeo do YouTube Music, o clipe toca no lugar da capa, em até 720p e sincronizado com o áudio. Faixas de álbum continuam só com a capa.
+- **Clipe expandido ou em tela cheia** (o Esc sai da tela cheia).
+- **Você escolhe onde fica a letra** com o clipe expandido: embaixo, ao lado, por cima do vídeo escurecido, por cima com blur ou sem letra.
+
+### YouTube Music
+- **A Retrospectiva mostra todos os Recaps feitos para você**, e não só os que você salvou na biblioteca.
+- **"Ver tudo" em Recaps** abre os seus Recaps, em vez do seu perfil.
+- **"Ver tudo" em Ouvir de novo** mostra as músicas, em vez de só as playlists e "Sem título".
+
+### Correções
+- O clique direito nas músicas dos carrosséis da Início abre o menu (tocar a seguir, adicionar à fila…).
+- A aba Sobre mostra a versão instalada.
+
 ## 0.1.11
 
 Automix mais inteligente, mini-player expansível e correções ao pular na música.

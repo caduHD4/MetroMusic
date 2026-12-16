@@ -4,6 +4,24 @@
 
 Each version published on GitHub uses the text of its section as the release notes (it is what appears in the in-app update notice).
 
+## 0.1.12
+
+Music videos in Now Playing, all of your Recaps, and Home fixes.
+
+### Video
+- **Song / Video toggle in Now Playing.** When the track is a YouTube Music video, the clip plays in place of the cover, up to 720p and in sync with the audio. Album tracks keep just the cover.
+- **Expanded or full-screen video** (Esc leaves full screen).
+- **You choose where the lyrics go** with the video expanded: below, beside it, over the dimmed video, over the blurred video, or no lyrics.
+
+### YouTube Music
+- **The Recap page shows every Recap made for you**, not just the ones you saved to your library.
+- **"See all" on Recaps** opens your Recaps instead of your profile.
+- **"See all" on Listen again** shows the songs, instead of only the playlists and "Untitled".
+
+### Fixes
+- Right-clicking songs in the Home carousels opens the menu (play next, add to queue…).
+- The About tab shows the installed version.
+
 ## 0.1.11
 
 Smarter Automix, an expandable mini-player, and seeking fixes.
